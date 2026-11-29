@@ -1,7 +1,7 @@
 name: Customer Main Site Candidate
 on:
   push:
-    branches: [fix/customer-core-contract-20261129]
+    branches: [feature/customer-appearance-errors-20261130]
   workflow_dispatch:
 permissions:
   contents: read

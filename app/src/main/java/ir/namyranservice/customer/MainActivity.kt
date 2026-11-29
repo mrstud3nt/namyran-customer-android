@@ -75,6 +75,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun CustomerApp(vm:CustomerViewModel) {
     val activity = androidx.activity.compose.LocalActivity.current
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    SideEffect { vm.updateSystemAppearance(systemDark) }
     SideEffect {
         activity?.let {
             val lightSurface = if (vm.loggedIn) !vm.dark else !vm.hasSavedSession
@@ -507,7 +509,14 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
     Action("مشاهده درخواست‌های من",!vm.busy,vm::loadRequests)
     SectionTitle("تنظیمات")
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-        Text("حالت تاریک");Switch(vm.dark,vm::setDarkMode)
+        Text("ظاهر برنامه")
+    }
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    listOf("dark" to "تاریک", "light" to "روشن", "system" to "مطابق تنظیمات گوشی").forEach { (mode, label) ->
+        Row(Modifier.fillMaxWidth().clickable { vm.setAppearance(mode, systemDark) }, verticalAlignment=Alignment.CenterVertically) {
+            RadioButton(selected=vm.appearance == mode, onClick={vm.setAppearance(mode, systemDark)})
+            Text(label)
+        }
     }
     OutlinedButton(onClick={vm.tab="support"},modifier=Modifier.fillMaxWidth()){Text("ارتباط با پشتیبانی")}
     OutlinedButton(onClick=vm::logout,enabled=!vm.busy,modifier=Modifier.fillMaxWidth()){Text("خروج از حساب")}

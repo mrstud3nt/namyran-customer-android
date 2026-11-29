@@ -46,8 +46,12 @@ private class FeatureState {
         } catch (e: CancellationException) {
             throw e
         } catch (e: CoreFailure) {
-            error = if (e.code == "rest_no_route" || e.code == "feature_unavailable")
-                "این خدمت در حال حاضر در دسترس نیست." else "دریافت پاسخ ممکن نشد. دوباره تلاش کنید."
+            error = when (e.code) {
+                "feature_disabled" -> "این قابلیت در تنظیمات سرور فعال نیست. برای پیگیری با پشتیبانی تماس بگیرید."
+                "rest_no_route", "feature_unavailable" -> "مسیر این خدمت در سرور یافت نشد. لطفاً به پشتیبانی اطلاع دهید."
+                "nsc_customer_session_denied", "nsc_session_expired", "rest_forbidden" -> "دسترسی به این بخش تأیید نشد. وضعیت ورود خود را بررسی کنید."
+                else -> "سرور نتوانست درخواست را پردازش کند. دوباره تلاش کنید."
+            }
             null
         } catch (_: Exception) {
             error = "ارتباط برقرار نشد. اتصال اینترنت را بررسی کنید."

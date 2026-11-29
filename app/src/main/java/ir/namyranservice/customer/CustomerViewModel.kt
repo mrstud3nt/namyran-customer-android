@@ -27,6 +27,10 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
     private val extensionApi = CoreApi()
 
     suspend fun customerFeature(feature: String, payload: JSONObject): JSONObject {
+        val featureKey = if (feature == "support") "support_tickets" else "partner_stores"
+        val flags = config?.optJSONObject("customerMobile")?.optJSONObject("features")
+        if (flags != null && flags.has(featureKey) && !flags.optBoolean(featureKey))
+            throw CoreFailure("feature_disabled", "این قابلیت در تنظیمات سرور فعال نیست.")
         val credentials = auth()
         val response = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             extensionApi.customerFeature(feature, credentials.put("input", payload))
@@ -154,12 +158,22 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
     var tab by mutableStateOf("home")
     var creating by mutableStateOf(false)
     var step by mutableIntStateOf(0)
-    var dark by mutableStateOf(store.read("display")?.optBoolean("dark") == true)
+    private val displaySettings = store.read("display")
+    var appearance by mutableStateOf(displaySettings?.optString("appearance")?.takeIf { it in setOf("dark", "light", "system") }
+        ?: if (displaySettings?.has("dark") == true) { if (displaySettings.optBoolean("dark")) "dark" else "light" } else "dark")
         private set
-    fun setDarkMode(enabled: Boolean) {
-        store.write("display", JSONObject().put("dark",enabled))
-        dark = enabled
+    var dark by mutableStateOf(appearance != "light")
+        private set
+    fun setAppearance(mode: String, systemDark: Boolean) {
+        require(mode in setOf("dark", "light", "system"))
+        store.write("display", JSONObject().put("appearance", mode))
+        appearance = mode
+        updateSystemAppearance(systemDark)
     }
+    fun updateSystemAppearance(systemDark: Boolean) {
+        dark = when (appearance) { "system" -> systemDark; "light" -> false; else -> true }
+    }
+    fun setDarkMode(enabled: Boolean) = setAppearance(if (enabled) "dark" else "light", false)
 
     fun localProfile(): JSONObject = if (loggedIn) store.read("profile_" + mobile) ?: JSONObject() else JSONObject()
     fun saveLocalProfile(fullName: String, birthday: String, photo: String): Boolean {
