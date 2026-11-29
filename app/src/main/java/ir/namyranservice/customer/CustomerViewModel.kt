@@ -500,7 +500,7 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
     fun changeItem(key:String,value:String) {
         val next=JSONObject(item.toString())
         NativeRules.invalidatedFields(key).forEach(next::remove)
-        if(key in setOf("service_type","category","device"))model=""
+        if(key in setOf("service_type","category","device","brand"))model=""
         next.put(key,value);item=next;saveDraft()
     }
     fun chooseDevice(device:JSONObject) {

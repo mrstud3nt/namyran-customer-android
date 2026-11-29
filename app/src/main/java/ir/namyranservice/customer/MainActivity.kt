@@ -913,7 +913,7 @@ private fun proposedTime(date: String, slot: String): String {
     val date=r.optString("local_proposed_date")
     val slot=r.optString("local_proposed_slot")
     if(service.isNotBlank() || device.isNotBlank()) Panel("خدمت و دستگاه",listOf(service,device).filter(String::isNotBlank).joinToString(" · "))
-    if(date.isNotBlank()) FormCard("زمان مراجعه ثبت‌شده",Icons.Outlined.EventAvailable) { Text(proposedTime(date,slot)) }
+    if(date.isNotBlank()) FormCard("زمان درخواست‌شده",Icons.Outlined.EventAvailable) { Text(proposedTime(date,slot)); Text("این زمان برای هماهنگی ثبت شده است؛ تأیید نهایی مراجعه پس از بررسی انجام می‌شود.", style=MaterialTheme.typography.bodySmall) }
     if(r.optBoolean("tracking_email_accepted")) Text("کد پیگیری برای ارسال به ایمیل تأییدشده پذیرفته شد.")
     Action("پیگیری درخواست",!vm.busy){vm.track(r.optString("tracking_code"))}
     OutlinedButton(onClick={vm.tab="home"},enabled=!vm.busy,modifier=Modifier.fillMaxWidth()){Text("بازگشت به خانه")}
