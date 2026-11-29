@@ -1,7 +1,7 @@
 name: Customer Main Site Candidate
 on:
   push:
-    branches: [build/customer-main-candidate-20261121]
+    branches: [fix/customer-core-contract-20261129]
   workflow_dispatch:
 permissions:
   contents: read
