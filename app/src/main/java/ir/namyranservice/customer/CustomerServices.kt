@@ -27,7 +27,6 @@ import ir.namyranservice.customer.data.CoreFailure
 import ir.namyranservice.customer.data.objects
 import ir.namyranservice.customer.ui.persianDigits
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.UUID
@@ -199,12 +198,14 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
     var writeId by rememberSaveable { mutableStateOf("") }
     val state = remember(vm.mobile, page, ticket) { FeatureState() }
     val scope = rememberCoroutineScope()
+    val ticketsEnabled = vm.supportTicketsEnabled()
     fun open(next: String) { page = next; message = ""; writeId = "" }
     suspend fun request(action: String, writing: Boolean = false): JSONObject? = state.run {
         val payload = JSONObject().put("action", action).put("ticket_id", ticket)
         if (writing) {
             if (writeId.isBlank()) writeId = UUID.randomUUID().toString()
             payload.put("subject", subject.trim()).put("message", message.trim()).put("idempotency_key", writeId)
+            if (action == "create_ticket") payload.put("destination", "central")
         }
         vm.customerFeature("support", payload).also {
             when (action) {
@@ -215,17 +216,11 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
         }
     }
     BackHandler(page != "home") { if (!state.loading) open("home") }
-    LaunchedEffect(page, ticket) {
+    LaunchedEffect(page, ticket, ticketsEnabled) {
         when (page) {
             "home" -> request("tickets")
             "tickets", "messages" -> request(page)
-            "chat" -> {
-                request("chat")
-                while (state.error.isBlank() && state.data?.optBoolean("online") == true) {
-                    delay(8000)
-                    request("chat")
-                }
-            }
+            // Live chat has no verified Core endpoint; don't present ticket replies as live chat.
         }
     }
     if (page == "home") {
@@ -233,8 +228,8 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SupportTile("ثبت تیکت", "ثبت و پیگیری درخواست پشتیبانی", Icons.Outlined.ConfirmationNumber,
-                MaterialTheme.colorScheme.primaryContainer, Modifier.weight(1f)) { open("new") }
-            SupportTile("چت آنلاین", "گفت‌وگو با کارشناس پشتیبانی", Icons.Outlined.Forum,
+                MaterialTheme.colorScheme.primaryContainer, Modifier.weight(1f), enabled = ticketsEnabled) { open("new") }
+            SupportTile("چت آنلاین", "در حال حاضر فعال نیست", Icons.Outlined.Forum,
                 MaterialTheme.colorScheme.tertiaryContainer, Modifier.weight(1f)) { open("chat") }
         }
         FormCard("تیکت‌های من", Icons.Outlined.ConfirmationNumber) {
@@ -244,7 +239,7 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
             tickets?.take(2)?.forEach { row ->
                 TicketRow(row, !state.loading) { ticket = it; open("messages") }
             }
-            TextButton(onClick = { open("tickets") }) { Text("مشاهده همه تیکت‌ها") }
+            TextButton(onClick = { open("tickets") }, enabled = ticketsEnabled) { Text("مشاهده همه تیکت‌ها") }
         }
         FormCard("تماس با پشتیبانی", Icons.Outlined.Call) {
             val national = vm.nationalSupport()
@@ -277,8 +272,12 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
         TextButton(onClick = { open("home") }, enabled = !state.loading) { Text("بازگشت به پشتیبانی") }
         FeatureStatus(state)
         if (page == "new") {
+            Text("تیکت به پشتیبانی مرکزی ارسال می‌شود. ارجاع به شعبه هنوز فعال نیست.")
             OutlinedTextField(subject, { subject = it.take(120); writeId = "" }, Modifier.fillMaxWidth(),
                 enabled = !state.loading, label = { Text("موضوع تیکت") }, singleLine = true)
+        } else if (page == "chat") {
+            Text("چت آنلاین هنوز فعال نیست. برای ارتباط با پشتیبانی از تیکت یا تماس تلفنی استفاده کنید.")
+            TextButton(onClick = { open("new") }, enabled = ticketsEnabled) { Text("ثبت تیکت") }
         } else {
             TextButton(onClick = { scope.launch { request(page) } }, enabled = !state.loading) { Text("به‌روزرسانی") }
             val rows = state.data?.optJSONArray(if (page == "tickets") "tickets" else "messages")?.objects()
@@ -299,21 +298,15 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
                 }
             }
         }
-        if (page == "chat" && state.data?.optBoolean("online") == false) {
-            Text("کارشناس آنلاین نیست. می‌توانید تیکت ثبت کنید.")
-            TextButton(onClick = { open("new") }) { Text("ثبت تیکت") }
-        }
-        val canWrite = page == "new" || page == "chat" && state.data?.optBoolean("online") == true ||
-            page == "messages" && state.data?.optBoolean("can_reply") == true
+        val canWrite = page == "new" || page == "messages" && state.data?.optBoolean("can_reply") == true
         if (canWrite) {
             OutlinedTextField(message, { message = it.take(4000); writeId = "" }, Modifier.fillMaxWidth(),
                 enabled = !state.loading, label = { Text("متن پیام") }, minLines = 3)
-            Button(enabled = !state.loading && message.isNotBlank() && (page != "new" || subject.isNotBlank()),
+            Button(enabled = ticketsEnabled && !state.loading && message.isNotBlank() && (page != "new" || subject.isNotBlank()),
                 modifier = Modifier.fillMaxWidth(), onClick = {
                     scope.launch {
                         val action = when (page) {
                             "new" -> "create_ticket"
-                            "chat" -> "send_chat"
                             else -> "send_reply"
                         }
                         val result = request(action, writing = true) ?: return@launch
@@ -333,8 +326,8 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
 
 @Composable
 private fun SupportTile(title: String, description: String, icon: ImageVector,
-                        color: Color, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(22.dp)) {
+                        color: Color, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    OutlinedCard(onClick = onClick, modifier = modifier, enabled = enabled, shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.fillMaxWidth().heightIn(min = 148.dp)
             .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.surface, color))).padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

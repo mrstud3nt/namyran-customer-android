@@ -26,14 +26,19 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
 
     private val extensionApi = CoreApi()
 
+    fun supportTicketsEnabled(): Boolean =
+        config?.optJSONObject("customerMobile")?.optJSONObject("features")?.optBoolean("support_tickets", false) == true
+
     suspend fun customerFeature(feature: String, payload: JSONObject): JSONObject {
         val featureKey = if (feature == "support") "support_tickets" else "partner_stores"
         val flags = config?.optJSONObject("customerMobile")?.optJSONObject("features")
-        if (flags != null && flags.has(featureKey) && !flags.optBoolean(featureKey))
+        if ((feature == "support" && flags?.optBoolean(featureKey, false) != true) ||
+            (feature != "support" && flags != null && flags.has(featureKey) && !flags.optBoolean(featureKey)))
             throw CoreFailure("feature_disabled", "این قابلیت در تنظیمات سرور فعال نیست.")
         val credentials = auth()
         val response = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            extensionApi.customerFeature(feature, credentials.put("input", payload))
+            if (feature == "support") api.post("support", credentials.put("input", payload))
+            else extensionApi.customerFeature(feature, credentials.put("input", payload))
         }
         if (!loggedIn || mobile != credentials.optString("mobile")) {
             throw CoreFailure("account_changed", "حساب کاربری تغییر کرده است.")

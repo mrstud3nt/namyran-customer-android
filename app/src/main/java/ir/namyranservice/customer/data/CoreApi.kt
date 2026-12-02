@@ -115,7 +115,7 @@ class CoreApi {
         nonce = data!!.getString("nonce"); restNonce = data.optString("rest_nonce")
     }
     @Synchronized fun post(route: String, payload: JSONObject, images: List<JSONObject> = emptyList(), imageStore: AttachmentStore? = null): JSONObject {
-        require(route in setOf("otp/send", "otp/verify", "otp/session", "otp/logout", "requests", "my-requests", "track", "customer-addresses"))
+        require(route in setOf("otp/send", "otp/verify", "otp/session", "otp/logout", "requests", "my-requests", "track", "customer-addresses", "support"))
         if(images.isNotEmpty()) { require(route=="requests"&&imageStore!=null); images.forEach { imageStore.read(it) } }
         if (nonce.isBlank()) bootstrap()
         try { return request("namyran-service/v1/$route", "POST", payload.toString(), images=images, imageStore=imageStore) }
