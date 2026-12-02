@@ -46,9 +46,14 @@ private class FeatureState {
             throw e
         } catch (e: CoreFailure) {
             error = when (e.code) {
-                "feature_disabled" -> "این قابلیت در تنظیمات سرور فعال نیست. برای پیگیری با پشتیبانی تماس بگیرید."
+                "feature_disabled", "support_disabled" -> "این قابلیت در تنظیمات سرور فعال نیست. برای پیگیری با پشتیبانی تماس بگیرید."
                 "rest_no_route", "feature_unavailable" -> "مسیر این خدمت در سرور یافت نشد. لطفاً به پشتیبانی اطلاع دهید."
-                "nsc_customer_session_denied", "nsc_session_expired", "rest_forbidden" -> "دسترسی به این بخش تأیید نشد. وضعیت ورود خود را بررسی کنید."
+                "nsc_customer_session_denied", "nsc_session_expired", "rest_forbidden", "support_auth_required" -> "دسترسی به این بخش تأیید نشد. وضعیت ورود خود را بررسی کنید."
+                "support_invalid_input" -> "اطلاعات تیکت یا پیام معتبر نیست. متن واردشده را بررسی کنید."
+                "support_ticket_not_found" -> "تیکت پیدا نشد یا اجازه مشاهده آن را ندارید."
+                "support_idempotency_conflict" -> "ارسال با اطلاعات قبلی مطابقت ندارد. پیش از تلاش دوباره وضعیت تیکت را بررسی کنید."
+                "support_rate_limit" -> "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
+                "support_schema_unavailable", "support_unavailable" -> "پشتیبانی موقتاً آماده نیست. کمی بعد دوباره تلاش کنید."
                 else -> "سرور نتوانست درخواست را پردازش کند. دوباره تلاش کنید."
             }
             null
@@ -210,7 +215,7 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
         vm.customerFeature("support", payload).also {
             when (action) {
                 "tickets" -> it.getJSONArray("tickets")
-                "messages", "chat", "send_reply", "send_chat" -> it.getJSONArray("messages")
+                "messages", "send_reply" -> it.getJSONArray("messages")
                 "create_ticket" -> check(it.getString("ticket_id").isNotBlank())
             }
         }
