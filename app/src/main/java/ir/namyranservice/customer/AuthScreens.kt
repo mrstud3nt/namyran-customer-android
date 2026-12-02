@@ -47,6 +47,11 @@ private val AuthColors = lightColorScheme(primary = Color(0xFF075CB4), onPrimary
     secondary = Electric, background = Ink, surface = Color(0xFFF8FAFF),
     onSurface = Color(0xFF142337), onSurfaceVariant = Color(0xFF4E6076),
     outline = Color(0xFF9AAEC7), error = Color(0xFFAE263A))
+private val AuthDarkColors = darkColorScheme(primary = Color(0xFF91BCFF), onPrimary = Color(0xFF002D61),
+    secondary = Color(0xFF72D7FF), background = Color(0xFF081525), surface = Color(0xFF10243B),
+    onSurface = Color(0xFFF2F7FF), onSurfaceVariant = Color(0xFFB8C9DC),
+    outline = Color(0xFF8293A7), error = Color(0xFFFFB4AB))
+private val LocalAuthDark = staticCompositionLocalOf { false }
 
 @Composable
 internal fun CustomerLogin(vm: CustomerViewModel) {
@@ -110,9 +115,9 @@ internal fun CustomerLogin(vm: CustomerViewModel) {
     val remaining = ((vm.resendAt - now + 999) / 1000).coerceAtLeast(0)
     val expired = vm.otpSent && vm.otpExpiresAt > 0 && now >= vm.otpExpiresAt
 
-    CompositionLocalProvider(LocalAuthEnglish provides english,
+    CompositionLocalProvider(LocalAuthEnglish provides english, LocalAuthDark provides vm.dark,
         LocalLayoutDirection provides if (english) LayoutDirection.Ltr else LayoutDirection.Rtl) {
-    MaterialTheme(colorScheme = AuthColors) {
+    MaterialTheme(colorScheme = if (vm.dark) AuthDarkColors else AuthColors) {
         if (vm.hasSavedSession) {
             SessionOpening(vm)
             return@MaterialTheme
@@ -123,6 +128,7 @@ internal fun CustomerLogin(vm: CustomerViewModel) {
                 .consumeWindowInsets(padding).imePadding()) {
                 Image(painterResource(R.drawable.auth_silver_environment), null,
                     Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                if (vm.dark) Box(Modifier.matchParentSize().background(Color(0xDD071625)))
                 Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().align(Alignment.TopCenter)
                     .verticalScroll(formScroll).padding(horizontal = 20.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -210,7 +216,7 @@ internal fun CustomerLogin(vm: CustomerViewModel) {
                             }
                             if (page != "password") OutlinedButton(onClick = { changePage("password") },
                                 enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White.copy(alpha = 0.8f))) {
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (vm.dark) Color(0xFF1B334C) else Color.White.copy(alpha = 0.8f))) {
                                 Icon(Icons.Outlined.PersonOutline, null)
                                 Spacer(Modifier.width(8.dp))
                                 AuthText("ورود با نام کاربری و رمز عبور", fontWeight = FontWeight.Bold)
@@ -242,7 +248,7 @@ internal fun CustomerLogin(vm: CustomerViewModel) {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         Icon(Icons.Outlined.Lock, null, tint = Gold, modifier = Modifier.size(16.dp))
-                        AuthText("ورود امن و محافظت از اطلاعات شما", color = Color(0xFF233B59), style = MaterialTheme.typography.labelSmall)
+                        AuthText("ورود امن و محافظت از اطلاعات شما", color = if (vm.dark) Color(0xFFE2ECF8) else Color(0xFF233B59), style = MaterialTheme.typography.labelSmall)
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -263,8 +269,9 @@ private fun Modifier.toggleableAuth(enabled: Boolean, value: Boolean, onChange: 
 @Composable
 private fun AuthPanel(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(32.dp)
+    val panelColors = if (LocalAuthDark.current) listOf(Color(0xFF142A41), Color(0xFF0D2034)) else listOf(Color(0xFFFDFEFF), Color(0xFFE8F2FF))
     Box(Modifier.fillMaxWidth().shadow(14.dp, shape).background(Brush.linearGradient(listOf(Electric, Color(0xFF53CCF8), Electric)), shape).padding(1.5.dp)) {
-        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFFFDFEFF), Color(0xFFE8F2FF))), shape)
+        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(panelColors), shape)
             .padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
@@ -283,6 +290,7 @@ private fun AuthField(label: String, value: String, onChange: (String) -> Unit, 
                       type: KeyboardType = KeyboardType.Text, transformation: VisualTransformation = VisualTransformation.None,
                       trailing: (@Composable () -> Unit)? = null) {
     val requester = remember { BringIntoViewRequester() }
+    val dark = LocalAuthDark.current
     var focused by remember { mutableStateOf(false) }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     LaunchedEffect(focused, imeBottom) {
@@ -295,13 +303,14 @@ private fun AuthField(label: String, value: String, onChange: (String) -> Unit, 
         leadingIcon = { Icon(icon, null) }, trailingIcon = trailing ?: if (type == KeyboardType.Phone) ({
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Text("🇮🇷 +98", color = Color(0xFF17395B), fontWeight = FontWeight.SemiBold)
+                    androidx.compose.material3.Text("🇮🇷 +98", color = if (dark) Color(0xFFE2ECF8) else Color(0xFF17395B), fontWeight = FontWeight.SemiBold)
                 }
             }
         }) else null,
         visualTransformation = transformation, keyboardOptions = KeyboardOptions(keyboardType = type),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Electric, unfocusedBorderColor = Color(0xFF87929E),
-            focusedContainerColor = Color(0xFFF8FBFF), unfocusedContainerColor = Color(0xFFEEF3F9)))
+            focusedContainerColor = if (dark) Color(0xFF1B334C) else Color(0xFFF8FBFF),
+            unfocusedContainerColor = if (dark) Color(0xFF172E45) else Color(0xFFEEF3F9)))
     }
 }
 
@@ -332,6 +341,7 @@ private fun MethodButton(title: String, icon: ImageVector, selected: Boolean, mo
 
 @Composable
 private fun OtpInput(value: String, onChange: (String) -> Unit, enabled: Boolean) {
+    val dark = LocalAuthDark.current
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BasicTextField(value, onChange, enabled = enabled, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -342,8 +352,8 @@ private fun OtpInput(value: String, onChange: (String) -> Unit, enabled: Boolean
                         repeat(4) { index ->
                             Box(Modifier.weight(1f).height(56.dp).border(1.5.dp,
                                 if (index == value.length && enabled) Electric else Color(0xFF8391A0), RoundedCornerShape(13.dp))
-                                .background(Color(0xFFF3F8FF), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                                AuthText(persianDigits(value.getOrNull(index)?.toString().orEmpty()), color = Color(0xFF17395B),
+                                .background(if (dark) Color(0xFF1B334C) else Color(0xFFF3F8FF), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                                AuthText(persianDigits(value.getOrNull(index)?.toString().orEmpty()), color = if (dark) Color(0xFFE2ECF8) else Color(0xFF17395B),
                                     style = MaterialTheme.typography.headlineSmall)
                             }
                         }
@@ -376,15 +386,16 @@ private fun AuthError(message: String, code: String) {
 @Composable
 private fun AuthBrand() {
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 700
+    val dark = LocalAuthDark.current
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     if (!keyboardOpen) {
         Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Image(painterResource(R.drawable.namyran_symbol), "نشان نامیران سرویس", Modifier.size(if (compact) 100.dp else 146.dp), contentScale = ContentScale.Fit)
-            AuthText("نامیران سرویس", color = Color(0xFF183B60), style = MaterialTheme.typography.headlineMedium,
+            AuthText("نامیران سرویس", color = if (dark) Color(0xFFF2F7FF) else Color(0xFF183B60), style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
             AuthText("خدمات تخصصی تعمیر و سرویس\nلوازم خانگی و تلویزیون",
                 modifier = Modifier.widthIn(max = 240.dp).padding(top = 4.dp),
-                textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = Color(0xFF203B57))
+                textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = if (dark) Color(0xFFE2ECF8) else Color(0xFF203B57))
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             Assurance(Icons.Outlined.Lock, "امنیت اطلاعات")
@@ -403,7 +414,7 @@ private fun RowScope.Assurance(icon: ImageVector, title: String) {
             .border(1.dp, Color(0xFF9CD4F4), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(23.dp), tint = Color(0xFFFFD34A))
         }
-        AuthText(title, style = MaterialTheme.typography.labelSmall, color = Color(0xFF203852), textAlign = TextAlign.Center)
+        AuthText(title, style = MaterialTheme.typography.labelSmall, color = if (LocalAuthDark.current) Color(0xFFE2ECF8) else Color(0xFF203852), textAlign = TextAlign.Center)
     }
 }
 

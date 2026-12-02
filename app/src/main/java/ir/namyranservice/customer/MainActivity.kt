@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
     SideEffect { vm.updateSystemAppearance(systemDark) }
     SideEffect {
         activity?.let {
-            val lightSurface = if (vm.loggedIn) !vm.dark else !vm.hasSavedSession
+            val lightSurface = if (!vm.loggedIn && vm.hasSavedSession) false else !vm.dark
             androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView).apply {
                 isAppearanceLightStatusBars = lightSurface
                 isAppearanceLightNavigationBars = lightSurface
