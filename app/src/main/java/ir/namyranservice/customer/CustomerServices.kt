@@ -52,7 +52,7 @@ private class FeatureState {
                 "support_invalid_input" -> "اطلاعات تیکت یا پیام معتبر نیست. متن واردشده را بررسی کنید."
                 "support_ticket_not_found" -> "تیکت پیدا نشد یا اجازه مشاهده آن را ندارید."
                 "support_idempotency_conflict" -> "ارسال با اطلاعات قبلی مطابقت ندارد. پیش از تلاش دوباره وضعیت تیکت را بررسی کنید."
-                "support_rate_limit" -> "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
+                "support_rate_limit", "nsc_rate_limited" -> "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
                 "support_schema_unavailable", "support_unavailable" -> "پشتیبانی موقتاً آماده نیست. کمی بعد دوباره تلاش کنید."
                 else -> "سرور نتوانست درخواست را پردازش کند. دوباره تلاش کنید."
             }
@@ -357,7 +357,18 @@ private fun TicketRow(row: JSONObject, enabled: Boolean, onOpen: (String) -> Uni
                 if (row.optString("code").isNotBlank()) Text("شماره تیکت · " + persianDigits(row.optString("code")))
             }
             AssistChip(onClick = { onOpen(id) }, enabled = enabled && id.isNotBlank(),
-                label = { Text(row.optString("status_label").ifBlank { "جزئیات" }) })
+                label = {
+                    val label = when (row.optString("status")) {
+                        "new" -> "جدید"
+                        "open" -> "باز"
+                        "answered" -> "پاسخ داده شد"
+                        "pending" -> "در انتظار"
+                        "resolved" -> "حل شده"
+                        "closed" -> "بسته"
+                        else -> row.optString("status_label").ifBlank { "جزئیات" }
+                    }
+                    Text(label)
+                })
         }
     }
 }
