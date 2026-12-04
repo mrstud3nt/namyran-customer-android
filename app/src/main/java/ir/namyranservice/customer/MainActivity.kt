@@ -1,14 +1,10 @@
 package ir.namyranservice.customer
 
-import android.Manifest
 import android.icu.text.SimpleDateFormat
 import android.icu.util.ULocale
 import android.icu.util.TimeZone
 import java.util.Date
-import android.content.pm.PackageManager
-import android.location.LocationManager
 import android.os.Bundle
-import android.os.CancellationSignal
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -677,16 +673,20 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
             FormCard("محل خدمت",Icons.Outlined.Place) {
             val cities=config.optJSONObject("customerMobile")?.array("cities")?.objects().orEmpty()
             if(cities.isEmpty())Panel("شهر فعالی دریافت نشد","محدوده خدمات باید توسط مدیریت Core فعال شود.")
+            ServiceLocationPicker(vm,cities)
             ExpressivePicker("شهر محل خدمت",cities.map{it.optString("id") to it.optString("title")},vm.city,!vm.busy){if(vm.city!=it){vm.city=it;vm.area="";vm.saveDraft()}}
             val groups=cities.find{it.optString("id")==vm.city}?.array("groups")?.objects().orEmpty()
             val areas=groups.flatMap{g->g.array("areas").objects().map{a->a.optString("title") to (g.optString("title")+" · "+a.optString("title"))}}
             if(areas.isNotEmpty())ExpressivePicker("محله / محدوده",areas,vm.area,!vm.busy){vm.area=it;vm.saveDraft()}
             Field("نشانی دقیق، پلاک و واحد",vm.address,{vm.address=it;vm.saveDraft()},!vm.busy,lines=3)
-            LocationButton(vm)
             if(vm.latitude.isNotBlank()) {
-                Text("موقعیت ثبت شد · دقت ${vm.accuracy.ifBlank{"نامشخص"}} متر",style=MaterialTheme.typography.bodySmall)
                 var addressLabel by rememberSaveable { mutableStateOf("home") }
-                Picker("عنوان نشانی",listOf("home" to "خانه","work" to "محل کار","other" to "دیگر"),addressLabel,!vm.busy){addressLabel=it}
+                Text("عنوان نشانی برای ذخیره در حساب",style=MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    listOf("home" to "خانه","work" to "محل کار","other" to "دیگر").forEach { (key,title) ->
+                        FilterChip(selected=addressLabel==key,onClick={ addressLabel=key },label={ Text(title) },enabled=!vm.busy)
+                    }
+                }
                 OutlinedButton(onClick={vm.saveRequestAddress(addressLabel)},enabled=!vm.busy&&vm.address.trim().length>=8,modifier=Modifier.fillMaxWidth()){
                     Text("ذخیره نشانی در حساب من")
                 }
@@ -857,37 +857,6 @@ private fun proposedTime(date: String, slot: String): String {
             if(!review)IconButton(onClick={vm.removeImage(meta.getString("id"))},enabled=!vm.busy){Icon(Icons.Outlined.DeleteOutline,"حذف تصویر ${index+1}")}
         }
     }
-}
-
-@Composable private fun LocationButton(vm:CustomerViewModel){
-    val context=LocalContext.current
-    var status by remember{mutableStateOf("")}
-    val locate={
-        val manager=context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val provider=listOf(LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER).firstOrNull{manager.isProviderEnabled(it)}
-        if(provider==null)status="موقعیت‌یابی دستگاه را روشن کنید."
-        else if(android.os.Build.VERSION.SDK_INT>=30&&context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED){
-            status="در حال دریافت موقعیت…"
-            manager.getCurrentLocation(provider,CancellationSignal(),context.mainExecutor){point->
-                if(point==null)status="موقعیت دریافت نشد؛ دوباره تلاش کنید."
-                else{vm.latitude=point.latitude.toString();vm.longitude=point.longitude.toString();vm.accuracy=point.accuracy.toString();vm.saveDraft();status="موقعیت محل ثبت شد."}
-            }
-        }else if(context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED){
-            status="در حال دریافت موقعیت…"
-            val listener=object:android.location.LocationListener{
-                override fun onLocationChanged(point:android.location.Location){manager.removeUpdates(this);vm.latitude=point.latitude.toString();vm.longitude=point.longitude.toString();vm.accuracy=point.accuracy.toString();vm.saveDraft();status="موقعیت محل ثبت شد."}
-                @Deprecated("Legacy callback") override fun onStatusChanged(provider:String?,state:Int,extras:Bundle?){}
-                override fun onProviderEnabled(provider:String){}
-                override fun onProviderDisabled(provider:String){manager.removeUpdates(this);status="موقعیت‌یابی خاموش است."}
-            }
-            @Suppress("DEPRECATION")
-            manager.requestSingleUpdate(provider,listener,android.os.Looper.getMainLooper())
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({manager.removeUpdates(listener);if(status=="در حال دریافت موقعیت…")status="موقعیت دریافت نشد؛ دوباره تلاش کنید."},30000)
-        }else status="مجوز موقعیت دقیق لازم است."
-    }
-    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){grants->if(grants[Manifest.permission.ACCESS_FINE_LOCATION]==true)locate() else status="مجوز موقعیت دقیق داده نشد؛ برای نشانی الزامی، از نشانی ذخیره‌شده استفاده کنید."}
-    OutlinedButton(onClick={if(context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)locate() else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))},enabled=!vm.busy,modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.MyLocation,null);Spacer(Modifier.width(8.dp));Text("ثبت موقعیت فعلی محل خدمت")}
-    if(status.isNotBlank())Text(status,style=MaterialTheme.typography.bodySmall)
 }
 
 @Composable private fun Receipt(vm:CustomerViewModel){

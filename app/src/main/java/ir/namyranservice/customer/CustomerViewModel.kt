@@ -17,6 +17,7 @@ import java.util.concurrent.Executors
 class CustomerViewModel(application: Application) : AndroidViewModel(application) {
     private val api = CoreApi()
     private val catalogApi = CoreApi()
+    private val locationApi = CoreApi()
     private val catalogExecutor = Executors.newSingleThreadExecutor()
     private val catalogPrefs = application.getSharedPreferences("public_catalog_" + BuildConfig.ENVIRONMENT, 0)
     private var catalogLoading = false
@@ -459,6 +460,34 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
+    internal suspend fun lookupServiceLocation(point: ir.namyranservice.customer.domain.DraftServicePoint, term: String? = null): JSONObject {
+        check(loggedIn)
+        val credentials=auth().put("action","geocode").put("mode",if(term==null)"reverse" else "search")
+            .put("latitude",point.latitude).put("longitude",point.longitude)
+        if(term!=null) credentials.put("term",term.trim().take(150))
+        val response=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            locationApi.post("customer-addresses",credentials)
+        }
+        check(loggedIn && mobile==credentials.optString("mobile") && token==credentials.optString("verification_token"))
+        return response
+    }
+
+    internal fun confirmServiceLocation(point: ir.namyranservice.customer.domain.DraftServicePoint,
+        cityId:String?, areaTitle:String?, streetSuggestion:String?) {
+        if(!loggedIn || busy || pending!=null) return
+        val currentCities=config?.optJSONObject("customerMobile")?.array("cities")?.objects().orEmpty()
+        val acceptedCity=currentCities.firstOrNull{it.optString("id")==cityId} ?: return
+        if(city!=cityId){city=acceptedCity.optString("id");area=""}
+        val activeAreas=acceptedCity.array("groups").objects()
+            .flatMap{it.array("areas").objects()}.map{it.optString("title")}
+        if(area.isBlank() && areaTitle!=null && areaTitle in activeAreas) area=areaTitle
+        if(address.isBlank() && !streetSuggestion.isNullOrBlank()) address=streetSuggestion
+        latitude=point.latitude.toString()
+        longitude=point.longitude.toString()
+        accuracy=point.accuracyMeters?.toString().orEmpty()
+        saveDraft()
+    }
+
     fun loadAddresses() { if(!loggedIn)return;launchTask {val r=api.post("customer-addresses",auth().put("action","list"));return@launchTask {addresses=r.array("rows").objects();addressesLoaded=true}} }
     fun saveRequestAddress(label: String) {
         if (!loggedIn || address.trim().length < 8 || latitude.toDoubleOrNull() == null || longitude.toDoubleOrNull() == null) {
