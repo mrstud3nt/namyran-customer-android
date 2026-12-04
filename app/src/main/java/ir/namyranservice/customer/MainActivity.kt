@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
     BackHandler(vm.loggedIn && (vm.creating || vm.tab in listOf("tracking","receipt","partners"))) { if(!vm.busy){if(vm.creating&&vm.step>0)vm.step-- else {vm.creating=false;vm.tab="home"};vm.saveDraft()} }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         NamyranTheme(vm.dark) {
+            CustomerReleaseNotice()
             if (vm.loggedIn) CustomerWorkspace(vm)
             else CustomerLogin(vm)
         }

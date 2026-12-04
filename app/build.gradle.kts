@@ -2,17 +2,16 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-// Stage is the default. Production must be selected explicitly at build time.
-val targetEnvironment = providers.gradleProperty("namyranEnvironment").orElse("stage").get()
-require(targetEnvironment in setOf("stage", "production")) { "Unsupported Namyran environment" }
-val productionTarget = targetEnvironment == "production"
-val targetHost = if (productionTarget) "namyranservice.ir" else "stage.namyranservice.ir"
+// Only the official production target is supported.
+val targetEnvironment = providers.gradleProperty("namyranEnvironment").orElse("production").get()
+require(targetEnvironment == "production") { "Unsupported Namyran environment" }
+val targetHost = "namyranservice.ir"
 
 android {
     namespace = "ir.namyranservice.customer"
     compileSdk = 36
     defaultConfig {
-        applicationId = if (productionTarget) "ir.namyranservice.customer" else "ir.namyranservice.customer.stage"
+        applicationId = "ir.namyranservice.customer"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 35
@@ -21,7 +20,7 @@ android {
         buildConfigField("String", "API_BASE_URL", "\"https://$targetHost/wp-json/\"")
         buildConfigField("String", "API_HOST", "\"$targetHost\"")
         buildConfigField("String", "ENVIRONMENT", "\"$targetEnvironment\"")
-        manifestPlaceholders["appLabel"] = if (productionTarget) "نامیران سرویس" else "نامیران سرویس آزمایشی"
+        manifestPlaceholders["appLabel"] = "نامیران سرویس"
         buildConfigField("boolean", "BACKEND_ENABLED", "true")
     }
     buildTypes {
