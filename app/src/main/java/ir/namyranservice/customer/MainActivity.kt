@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import ir.namyranservice.customer.data.*
 import ir.namyranservice.customer.domain.NativeRules
+import ir.namyranservice.customer.domain.customerReviewSentence
 import ir.namyranservice.customer.design.*
 import ir.namyranservice.customer.ui.groupPickerVisual
 import ir.namyranservice.customer.ui.devicePickerVisual
@@ -740,9 +741,12 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
                 val extraTitles=details?.array("services")?.objects().orEmpty().filter{it.optString("id") in extras}.map{it.optString("title")}
                 val tvTitles=tv?.array("services")?.objects().orEmpty().filter{it.optString("id") in tvExtras}.map{it.optString("title")}
                 val packageName=tv?.array("packages")?.objects()?.firstOrNull{it.optString("id")==device.optString("installation_package")}?.optString("title").orEmpty()
-                listOf(service?.optString("title").orEmpty(),device.optString("category"),device.optString("device"),
-                    device.optString("brand"),device.optString("device_model"),packageName,device.optString("tv_size"),
-                    (extraTitles+tvTitles).filter(String::isNotBlank).joinToString("، ")).filter(String::isNotBlank).joinToString(" · ")
+                customerReviewSentence(
+                    service?.optString("title").orEmpty(),device.optString("category"),
+                    details?.optString("title").orEmpty().ifBlank{device.optString("device")},
+                    device.optString("brand"),device.optString("device_model"),device.optString("tv_size"),
+                    packageName,extraTitles+tvTitles
+                )
             }
             BrandBanner {
                 Text("${vm.name} عزیز، درخواست شما برای موارد زیر آماده ثبت است.",color=Color.White,fontWeight=FontWeight.Bold)
@@ -751,9 +755,13 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
             val city=config.optJSONObject("customerMobile")?.array("cities")?.objects()
                 ?.firstOrNull{it.optString("id")==vm.city}?.optString("title").orEmpty()
             val place=listOf(city,vm.area,vm.address).filter(String::isNotBlank).joinToString("، ")
-            val location=if(vm.latitude.isNotBlank() && vm.longitude.isNotBlank()) "موقعیت ثبت شده" else ""
-            ReviewSection("اطلاعات مشتری و نشانی",listOf(vm.name,vm.mobile,place,location,vm.description)
+            val location=if(vm.latitude.isNotBlank() && vm.longitude.isNotBlank())
+                "موقعیت محل خدمت تأیید شده است." else "برای این نشانی، نقطه‌ای ثبت نشده است."
+            ReviewSection("دریافت‌کننده و شمارهٔ هماهنگی",listOf(vm.name,vm.mobile)
                 .filter(String::isNotBlank).joinToString("\n"),!vm.busy){vm.step=1}
+            ReviewSection("نشانی و موقعیت محل خدمت",listOf(place,location).filter(String::isNotBlank)
+                .joinToString("\n"),!vm.busy){vm.step=1}
+            if(vm.description.isNotBlank())ReviewSection("توضیحات تکمیلی",vm.description,!vm.busy){vm.step=1}
             ImageAttachments(vm,review=true)
             ReviewSection("زمان پیشنهادی",proposedTime(vm.date,vm.slot),!vm.busy){vm.step=2}
             Row(verticalAlignment=Alignment.CenterVertically){Checkbox(vm.terms,{vm.terms=it},enabled=!vm.busy);Text("صحت اطلاعات و ثبت زمان پیشنهادی برای بررسی و هماهنگی را می‌پذیرم.",style=MaterialTheme.typography.bodyMedium)}
