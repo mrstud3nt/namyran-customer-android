@@ -255,6 +255,16 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
         tab="home"; customerCity=null; accountDetailsRequested=false; emailLoaded=false; verifiedEmail="";pendingEmail="";token=""; sessionTtlSeconds=0; otpSent=false; loggedIn=false; accountName=""; requests=emptyList();addresses=emptyList();addressesLoaded=false;tracking=null
         images=emptyList();if(pending==null)imageStore.clear();receiptInAccount=false;requestsLoaded=false;name="";address="";description="";city="";area="";latitude="";longitude="";accuracy="";model="";item=JSONObject();items=emptyList();terms=false;creating=false;store.write("draft",null);store.write("receipt",null);store.write("session",null);store.write("address_operation",null);api.clearCookies()
     }
+    fun refreshOnResume() {
+        // Do not disable draft controls for an unrelated account refresh after returning
+        // from the photo picker or briefly leaving an already authenticated draft.
+        if (loggedIn && creating && pending == null) {
+            refreshCatalog()
+            return
+        }
+        refresh()
+    }
+
     fun refresh() {
         if (token.isBlank()) return
         refreshCatalog()
@@ -523,8 +533,11 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
         next.put(key,value);item=next;saveDraft()
     }
     fun chooseDevice(device:JSONObject) {
-        changeItem("device",device.getString("id"))
-        item=JSONObject(item.toString()).put("catalog_device_id",device.getInt("catalog_id")).put("catalog_device_version",device.getInt("row_version"))
+        val next=JSONObject(item.toString())
+        NativeRules.invalidatedFields("device").forEach(next::remove)
+        model=""
+        item=next.put("device",device.getString("id")).put("catalog_device_id",device.getInt("catalog_id"))
+            .put("catalog_device_version",device.getInt("row_version"))
         saveDraft()
     }
     fun device():JSONObject? = config?.optJSONObject("categories")?.array(item.optString("category"))?.objects()?.find{it.optString("id")==item.optString("device")}

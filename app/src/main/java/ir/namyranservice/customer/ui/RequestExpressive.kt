@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import ir.namyranservice.customer.domain.matchesRequestPicker
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -131,11 +132,13 @@ fun ExpressivePicker(
     options: List<Pair<String,String>>,
     value: String,
     enabled: Boolean = true,
+    visuals: Map<String, RequestPickerVisual> = emptyMap(),
     onChoose: (String)->Unit
 ) {
     var open by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     val selected=options.firstOrNull { it.first == value }?.second
+    val scheme=MaterialTheme.colorScheme
     val leadingIcon: ImageVector = when(label) {
         "گروه دستگاه" -> Icons.Outlined.Category
         "دستگاه" -> Icons.Outlined.Tv
@@ -155,11 +158,7 @@ fun ExpressivePicker(
     ) {
         Row(Modifier.padding(horizontal=16.dp,vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            Surface(shape=RoundedCornerShape(14.dp), color=Color(0xFFECEFFF)) {
-                Box(Modifier.size(43.dp), contentAlignment=Alignment.Center) {
-                    Icon(leadingIcon,null,tint=electric,modifier=Modifier.size(24.dp))
-                }
-            }
+            RequestPickerArt(visuals[value], leadingIcon, 44.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                 Text(label,color=MaterialTheme.colorScheme.onSurfaceVariant,
@@ -191,13 +190,13 @@ fun ExpressivePicker(
                     Text(label,style=MaterialTheme.typography.headlineSmall,
                         fontWeight=FontWeight.ExtraBold)
                 }
-                if(options.size>8) OutlinedTextField(
+                if(label == "برند" || options.size>8) OutlinedTextField(
                     search,{search=it},modifier=Modifier.fillMaxWidth(),singleLine=true,
                     placeholder={Text("جست‌وجو در ${label}")},
                     leadingIcon={Icon(Icons.Outlined.Search,null)},
                     shape=RoundedCornerShape(18.dp)
                 )
-                val filtered=options.filter { it.second.contains(search,ignoreCase=true) }
+                val filtered=options.filter { matchesRequestPicker(it.second, search, label == "برند") }
                 Column(Modifier.fillMaxWidth().heightIn(max=440.dp)
                     .verticalScroll(rememberScrollState()),
                     verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -206,27 +205,28 @@ fun ExpressivePicker(
                     filtered.forEach { (id,title) ->
                         val active=id==value
                         Surface(
-                            onClick={onChoose(id);open=false},
-                            color=if(active) Color(0xFFF0EBFF) else MaterialTheme.colorScheme.surface,
+                            color=if(active) scheme.primaryContainer else scheme.surface,
                             shape=RoundedCornerShape(18.dp),
                             border=BorderStroke(if(active) 1.5.dp else 1.dp,
-                                if(active) electric else outline),
-                            modifier=Modifier.fillMaxWidth().heightIn(min=60.dp)
+                                if(active) scheme.primary else scheme.outlineVariant),
+                            modifier=Modifier.fillMaxWidth().heightIn(min=64.dp)
+                                .selectable(active, enabled, Role.RadioButton) { onChoose(id);open=false }
                         ) {
                             Row(Modifier.padding(13.dp),
                                 verticalAlignment=Alignment.CenterVertically) {
-                                Surface(shape=RoundedCornerShape(12.dp),color=Color(0xFFE9EEFF)) {
-                                    Box(Modifier.size(37.dp),contentAlignment=Alignment.Center) {
-                                        Icon(leadingIcon,null,tint=electric,
-                                            modifier=Modifier.size(20.dp))
-                                    }
-                                }
+                                val art=visuals[id]
+                                RequestPickerArt(art, leadingIcon, if(art==null) 39.dp else 54.dp)
                                 Spacer(Modifier.width(12.dp))
-                                Text(title,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,
-                                    fontWeight=if(active) FontWeight.Bold else FontWeight.Medium)
+                                val textColor=if(active) scheme.onPrimaryContainer else scheme.onSurface
+                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                                    Text(title,style=MaterialTheme.typography.bodyLarge,color=textColor,
+                                        fontWeight=if(active) FontWeight.Bold else FontWeight.Medium)
+                                    art?.description?.let { Text(it,color=if(active) textColor else scheme.onSurfaceVariant,
+                                        style=MaterialTheme.typography.bodySmall) }
+                                }
                                 Icon(
                                     if(active) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                                    null,tint=if(active) electric else Color(0xFFA4AAC3)
+                                    null,tint=if(active) scheme.onPrimaryContainer else scheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -234,7 +234,7 @@ fun ExpressivePicker(
                 }
                 Button(
                     onClick={open=false},modifier=Modifier.fillMaxWidth().height(54.dp),
-                    colors=ButtonDefaults.buttonColors(containerColor=electric),
+                    colors=ButtonDefaults.buttonColors(containerColor=scheme.primary,contentColor=scheme.onPrimary),
                     shape=RoundedCornerShape(20.dp)
                 ) { Text("بستن",fontWeight=FontWeight.Bold) }
             }
@@ -315,10 +315,11 @@ fun GuidedField(title: String, hint: String, showInitially: Boolean, field: @Com
 @Composable
 fun InstallationPackages(packages: List<JSONObject>, selected: String, enabled: Boolean, onSelect: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("پکیج نصب", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("مقایسه پکیج‌های نصب", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         packages.forEach { plan ->
             val id = plan.optString("id")
             val active = selected == id
+            var details by rememberSaveable(id) { mutableStateOf(false) }
             val accent = when(plan.optString("theme")) {
                 "bronze" -> Color(0xFFCA865F)
                 "silver" -> Color(0xFF8FABC8)
@@ -343,12 +344,20 @@ fun InstallationPackages(packages: List<JSONObject>, selected: String, enabled: 
                     plan.optString("subtitle").takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     val included = plan.array("included").strings()
                     val highlights = plan.array("highlights").strings()
-                    (if(active) included.ifEmpty { highlights } else highlights.ifEmpty { included }).forEach { Text("✓  $it", style = MaterialTheme.typography.bodySmall) }
+                    val showDetails = details || active
+                    val visibleIncluded = if(showDetails) included.ifEmpty { highlights } else highlights.ifEmpty { included }.take(3)
+                    if (showDetails && visibleIncluded.isNotEmpty())
+                        Text("داخل پکیج",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)
+                    visibleIncluded.forEach { Text("✓  $it", style = MaterialTheme.typography.bodySmall) }
                     val excluded = plan.array("excluded").strings()
-                    if(active && excluded.isNotEmpty()) {
+                    if(showDetails && excluded.isNotEmpty()) {
                         Text("خارج از پکیج", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                         excluded.forEach { Text("•  $it", style = MaterialTheme.typography.bodySmall) }
                     }
+                    if(!active && (included.isNotEmpty() || excluded.isNotEmpty()))
+                        TextButton(onClick={details=!details},enabled=enabled) {
+                            Text(if(details) "بستن جزئیات" else "مشاهدهٔ جزئیات و موارد خارج از پکیج")
+                        }
                 }
             }
         }

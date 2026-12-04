@@ -49,6 +49,8 @@ import androidx.lifecycle.ViewModelProvider
 import ir.namyranservice.customer.data.*
 import ir.namyranservice.customer.domain.NativeRules
 import ir.namyranservice.customer.design.*
+import ir.namyranservice.customer.ui.groupPickerVisual
+import ir.namyranservice.customer.ui.devicePickerVisual
 import ir.namyranservice.customer.ui.ExpressiveRequestHeader
 import ir.namyranservice.customer.ui.ExpressiveServiceTile
 import ir.namyranservice.customer.ui.ExpressivePicker
@@ -70,7 +72,7 @@ class MainActivity : ComponentActivity() {
         vm=ViewModelProvider(this)[CustomerViewModel::class.java]
         setContent { CustomerApp(vm) }
     }
-    override fun onResume(){super.onResume();if(::vm.isInitialized)vm.refresh()}
+    override fun onResume(){super.onResume();if(::vm.isInitialized)vm.refreshOnResume()}
 }
 
 @Composable private fun CustomerApp(vm:CustomerViewModel) {
@@ -615,14 +617,16 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
                     categories.array(key).objects().any{supportsService(it,mode)}
                 }.toList()
                 GuidedField("گروه دستگاه","دسته کلی محصول را انتخاب کنید. برای نمونه، تلویزیون در گروه صوتی و تصویری قرار دارد.",category.isBlank()){
-                    ExpressivePicker("گروه دستگاه",keys.map{it to it},category,!vm.busy){
+                    ExpressivePicker("گروه دستگاه",keys.map{it to it},category,!vm.busy,
+                        visuals=keys.mapNotNull { key -> groupPickerVisual(key)?.let { key to it } }.toMap()) {
                         if(it!=category) vm.changeItem("category",it)
                     }
                 }
                 if(category in keys){
                     val devices=categories.array(category).objects().filter{supportsService(it,mode)}
                     GuidedField("دستگاه","نام دقیق دستگاه را از این گروه انتخاب کنید.",item.optString("device").isBlank()){
-                        ExpressivePicker("دستگاه",devices.map{it.optString("id") to it.optString("title")},item.optString("device"),!vm.busy){id->
+                        ExpressivePicker("دستگاه",devices.map{it.optString("id") to it.optString("title")},item.optString("device"),!vm.busy,
+                            visuals=devices.mapNotNull { d -> devicePickerVisual(d.optString("icon"),d.optString("title"))?.let { d.optString("id") to it } }.toMap()) { id ->
                             if(id!=item.optString("device")) devices.firstOrNull{it.optString("id")==id}?.let(vm::chooseDevice)
                         }
                     }
@@ -646,17 +650,11 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
                                 val custom=NativeRules.isCustomBrand(brand)
                                 if(custom) Field("نام برند دستگاه",item.optString("custom_brand"),{vm.changeItem("custom_brand",it)},!vm.busy)
                                 if(!custom || item.optString("custom_brand").trim().isNotBlank()){
-                                    GuidedField("مدل دستگاه","کد مدل را کنار عبارت Model یا Model No روی برچسب دستگاه پیدا کنید. وارد کردن مدل اختیاری است.",vm.model.isBlank()){
+                                    GuidedField("مدل دستگاه","کد مدل را کنار عبارت Model یا Model No روی برچسب دستگاه پیدا کنید. اگر مدل را نمی‌دانید، به مرحلهٔ بعد بروید.",false){
                                         ExpressiveModelField(vm.model,!vm.busy){vm.model=it;vm.saveDraft()}
                                     }
                                     if(vm.isTv()) {
-                                        var skipModel by rememberSaveable(mode,category,item.optString("device"),brand){mutableStateOf(false)}
-                                        if(vm.model.isBlank() && !skipModel) {
-                                            TextButton(onClick={skipModel=true},enabled=!vm.busy){Text("مدل در لیست نیست")}
-                                        }
-                                        if(vm.model.isNotBlank() || skipModel || item.optString("tv_size").isNotBlank()) {
-                                            TelevisionInstallation(vm,config.optJSONObject("tvInstall")?:JSONObject())
-                                        }
+                                        TelevisionInstallation(vm,config.optJSONObject("tvInstall")?:JSONObject())
                                     }
                                     val extras=device.array("services").objects().filter{mode in it.optString("mode").split(',')}
                                     CrystalOptions("خدمات دستگاه",extras,item.optString("catalog_service_ids").split(',').filter{it.isNotBlank()},!vm.busy){ids->
@@ -971,7 +969,7 @@ private fun proposedTime(date: String, slot: String): String {
     }
     if(packages.none{it.optString("id")==chosen}) return
     val bracket=item.optString("tv_bracket")
-    GuidedField("نوع نصب و براکت","برای نصب روی دیوار، براکت موردنیاز را انتخاب کنید. برای نصب رومیزی گزینه پایه را بزنید.",bracket.isBlank()){
+    GuidedField("نوع نصب و براکت","قیمت درج‌شده برای خود براکت است؛ اجرت نصب بر اساس پکیج محاسبه می‌شود. برای نصب رومیزی، گزینه پایه را بزنید.",bracket.isBlank()){
         ExpressivePicker("نوع نصب و براکت",tv.array("brackets").objects().map{
             it.optString("id") to listOf(it.optString("title"),it.optString("price").takeIf(String::isNotBlank)?.let{price->"$price تومان"}.orEmpty())
                 .filter(String::isNotBlank).joinToString(" · ")
