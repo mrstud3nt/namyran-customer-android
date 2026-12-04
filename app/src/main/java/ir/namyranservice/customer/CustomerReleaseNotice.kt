@@ -76,7 +76,7 @@ internal fun CustomerReleaseNotice() {
     AlertDialog(
         onDismissRequest = { dismissed = true },
         title = { Text("نسخه جدید ${version.versionName}") },
-        text = { Text((if (version.mandatory) "این نسخه از برنامه دیگر پشتیبانی نمی‌شود.\n" else "") + version.notes + "\\nبرای دریافت نسخه به سایت رسمی مراجعه کنید. بررسی فایل و امضای آن هنوز در برنامه پشتیبانی نمی‌شود.") },
+        text = { Text((if (version.mandatory) "این نسخه از برنامه دیگر پشتیبانی نمی‌شود.\n" else "") + version.notes + "\nبرای دریافت نسخه به سایت رسمی مراجعه کنید.") },
         confirmButton = {
             TextButton(onClick = {
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://" + BuildConfig.API_HOST + "/"))) }
