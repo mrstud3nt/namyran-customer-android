@@ -78,14 +78,16 @@ private fun FeatureStatus(state: FeatureState) {
 internal fun Partners(vm: CustomerViewModel, preview: Boolean = false) {
     var query by rememberSaveable { mutableStateOf("") }
     var appliedQuery by rememberSaveable { mutableStateOf("") }
-    var cursor by remember { mutableStateOf("") }
-    var stores by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    val state = remember(vm.mobile) { FeatureState() }
+    val cityId = vm.customerCity?.id.orEmpty()
+    val cityName = vm.customerCity?.title.orEmpty()
+    var cursor by remember(vm.mobile,cityId) { mutableStateOf("") }
+    var stores by remember(vm.mobile,cityId) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    val state = remember(vm.mobile,cityId) { FeatureState() }
     val scope = rememberCoroutineScope()
     suspend fun load(append: Boolean = false) {
         val result = state.run {
             vm.customerFeature("partner-stores", JSONObject()
-                .put("query", appliedQuery).put("cursor", if (append) cursor else "")
+                .put("query", appliedQuery).put("city_id", cityId).put("cursor", if (append) cursor else "")
                 .put("limit", if (preview) 3 else 20))
                 .also { it.getJSONArray("stores") }
         } ?: return
@@ -93,12 +95,18 @@ internal fun Partners(vm: CustomerViewModel, preview: Boolean = false) {
         stores = ((if (append) stores else emptyList()) + page).distinctBy { it.optString("code") }
         cursor = result.optString("next_cursor").takeUnless { result.isNull("next_cursor") }.orEmpty()
     }
-    LaunchedEffect(vm.mobile, appliedQuery) {
+    val available = vm.config?.optJSONObject("customerMobile")?.optJSONObject("features")?.optBoolean("partner_stores",false) == true
+    LaunchedEffect(vm.mobile, cityId, appliedQuery, available) {
         stores = emptyList()
         cursor = ""
-        load()
+        if (available) load()
+    }
+    if (!available) {
+        if (!preview) FormCard("فروشگاه‌های همکار", Icons.Outlined.Storefront) { Text("فهرست فروشگاه‌ها فعلاً در دسترس نیست.") }
+        return
     }
     FormCard("خدمات و فروشگاه‌های همکار", Icons.Outlined.Storefront) {
+        if(cityName.isNotBlank()) Text("اول فروشگاه‌های $cityName، بعد شهرهای دیگر.")
         if (preview) {
             Text("فروشگاه‌های همکار را ببینید و کد فروشگاه را پیدا کنید.")
             TextButton(onClick = { vm.tab = "partners" }) { Text("مشاهده همه") }
@@ -150,6 +158,7 @@ private fun PartnerCard(store: JSONObject) {
                 }
             }
             store.optString("city").takeIf { it.isNotBlank() }?.let { Text(it) }
+            store.optString("address").takeIf { it.isNotBlank() }?.let { Text("نشانی: $it") }
             if (code.isNotBlank()) {
                 Text("کد فروشگاه · $code")
                 TextButton(onClick = { clipboard.setText(AnnotatedString(code)); copied = true }) {
