@@ -204,11 +204,15 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
     var message by rememberSaveable { mutableStateOf("") }
     var writeId by rememberSaveable { mutableStateOf("") }
     val state = remember(vm.mobile, page, ticket) { FeatureState() }
+    var messageHistory by remember(vm.mobile, ticket) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var olderCursor by remember(vm.mobile, ticket) { mutableStateOf("") }
+    var historyLoaded by remember(vm.mobile, ticket) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ticketsEnabled = vm.supportTicketsEnabled()
     fun open(next: String) { page = next; message = ""; writeId = "" }
-    suspend fun request(action: String, writing: Boolean = false): JSONObject? = state.run {
+    suspend fun request(action: String, writing: Boolean = false, beforeId: String? = null): JSONObject? = state.run {
         val payload = JSONObject().put("action", action).put("ticket_id", ticket)
+        if (beforeId != null) payload.put("before_id", beforeId)
         if (writing) {
             if (writeId.isBlank()) writeId = UUID.randomUUID().toString()
             payload.put("subject", subject.trim()).put("message", message.trim()).put("idempotency_key", writeId)
@@ -217,7 +221,15 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
         vm.customerFeature("support", payload).also {
             when (action) {
                 "tickets" -> it.getJSONArray("tickets")
-                "messages", "send_reply" -> it.getJSONArray("messages")
+                "messages", "send_reply" -> {
+                    val incoming = it.getJSONArray("messages").objects()
+                    check(incoming.all { row -> row.optString("id").toLongOrNull()?.let { id -> id > 0 } == true })
+                    messageHistory = mergeSupportPages(messageHistory, incoming) { row -> row.optString("id").toLong() }
+                    if (!historyLoaded || beforeId != null) {
+                        olderCursor = if (it.isNull("next_before_id")) "" else it.optString("next_before_id")
+                        historyLoaded = true
+                    }
+                }
                 "create_ticket" -> check(it.getString("ticket_id").isNotBlank())
             }
         }
@@ -295,7 +307,12 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
             TextButton(onClick = { open("new") }, enabled = ticketsEnabled) { Text("ثبت تیکت") }
         } else {
             TextButton(onClick = { scope.launch { request(page) } }, enabled = !state.loading) { Text("به‌روزرسانی") }
-            val rows = state.data?.optJSONArray(if (page == "tickets") "tickets" else "messages")?.objects()
+            if (page == "messages" && olderCursor.isNotBlank()) {
+                TextButton(onClick = { scope.launch { request("messages", beforeId = olderCursor) } },
+                    enabled = !state.loading) { Text("نمایش پیام‌های قدیمی‌تر") }
+            }
+            val rows = if (page == "tickets") state.data?.optJSONArray("tickets")?.objects()
+                else if (historyLoaded) messageHistory else null
             if (rows?.isEmpty() == true) Text(if (page == "tickets") "هنوز تیکتی ثبت نشده است." else "هنوز پیامی وجود ندارد.")
             rows?.forEach { row ->
                 if (page == "tickets") {
