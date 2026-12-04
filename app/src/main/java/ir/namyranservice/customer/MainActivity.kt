@@ -696,7 +696,11 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
             }
             FormCard("اطلاعات و شرح درخواست",Icons.Outlined.Edit) {
                 Field("نام و نام خانوادگی",vm.name,{vm.name=it;vm.saveDraft()},!vm.busy)
-                Field("شرح مشکل یا نیاز به خدمت",vm.description,{vm.description=it;vm.saveDraft()},!vm.busy,lines=4)
+                val installation = vm.item.optString("service_type") == "install" ||
+                    vm.items.any { it.optString("service_type") == "install" }
+                val descriptionLabel = if(installation) "توضیحات تکمیلی (اختیاری)"
+                    else "شرح درخواست یا مشکل (اختیاری)"
+                Field(descriptionLabel,vm.description,{vm.description=it;vm.saveDraft()},!vm.busy,lines=3)
             }
             FormCard("پیوست‌ها",Icons.Outlined.AddPhotoAlternate){ ImageAttachments(vm) }
         }
