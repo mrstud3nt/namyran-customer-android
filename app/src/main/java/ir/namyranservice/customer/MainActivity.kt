@@ -908,17 +908,6 @@ private fun proposedTime(date: String, slot: String): String {
     OutlinedButton(onClick={vm.tab="home"},enabled=!vm.busy,modifier=Modifier.fillMaxWidth()){Text("بازگشت به خانه")}
 }
 
-@Composable private fun Tracking(vm:CustomerViewModel){
-    SectionTitle("جزئیات درخواست")
-    val data=vm.tracking?:return
-    val r=data.optJSONObject("request")?:data
-    Panel("کد پیگیری",r.optString("tracking_code"))
-    listOf("status_label" to "وضعیت","device" to "دستگاه","brand" to "برند","visit_date_jalali" to "تاریخ مراجعه","address" to "نشانی").forEach{(key,label)->if(r.optString(key).isNotBlank())Panel(label,r.optString(key))}
-    val steps=r.array("workflow").objects()
-    steps.forEach{s->Text(listOf(s.optString("title"),s.optString("label"),s.optString("status")).filter{it.isNotBlank()}.joinToString(" · "))}
-    OutlinedButton(onClick={vm.tab="requests"},modifier=Modifier.fillMaxWidth()){Text("بازگشت به درخواست‌ها")}
-}
-
 @Composable private fun SectionTitle(title:String,count:String=""){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Text(title,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);if(count.isNotBlank())Text(count,color=MaterialTheme.colorScheme.primary)}}
 @Composable private fun Panel(title:String,body:String){Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text(title,fontWeight=FontWeight.Bold);if(body.isNotBlank())Text(body,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)}}}
 @Composable private fun Action(title:String,enabled:Boolean=true,onClick:()->Unit){Button(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp),shape=RoundedCornerShape(18.dp)){Text(title,fontWeight=FontWeight.Bold)}}

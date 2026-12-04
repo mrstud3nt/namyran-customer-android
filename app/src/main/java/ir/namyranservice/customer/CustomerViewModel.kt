@@ -17,6 +17,7 @@ import java.util.concurrent.Executors
 class CustomerViewModel(application: Application) : AndroidViewModel(application) {
     private val api = CoreApi()
     private val catalogApi = CoreApi()
+    private val trackingRefreshApi = CoreApi()
     private val locationApi = CoreApi()
     private val catalogExecutor = Executors.newSingleThreadExecutor()
     private val catalogPrefs = application.getSharedPreferences("public_catalog_" + BuildConfig.ENVIRONMENT, 0)
@@ -517,6 +518,27 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
         val r=api.post("track",JSONObject().put("tracking_code",code).put("mobile",mobile).put("client_id",client))
         return@launchTask { tracking=r;tab="tracking" }
     } }
+    internal suspend fun refreshTrackingSnapshot(code:String) {
+        if(!loggedIn || busy || tab!="tracking")return
+        val owner=mobile
+        val previous=tracking?:return
+        val previousRequest=previous.optJSONObject("request")?:previous
+        if(previousRequest.optString("tracking_code")!=code ||
+            previousRequest.optString("status") in setOf("completed","cancelled","closed"))return
+        val client=store.read("client")?.optString("id")?.takeIf{it.isNotBlank()}?:return
+        val session=previous.optString("tracking_session_token").takeIf{it.isNotBlank()}?:return
+        val result=try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                trackingRefreshApi.post("track",JSONObject().put("tracking_code",code).put("mobile",owner)
+                    .put("client_id",client).put("session_token",session))
+            }
+        } catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){return}
+        if(loggedIn && mobile==owner && tab=="tracking" && tracking===previous &&
+            result.optBoolean("success") && result.optJSONObject("request")?.optString("tracking_code")==code){
+            tracking=result
+        }
+    }
     fun startRequest(serviceId: String? = null, category: String? = null, deviceId: String? = null) {
         if(!loggedIn){tab="profile";message="برای ثبت درخواست وارد حساب شوید.";return}
         if(pending!=null)return

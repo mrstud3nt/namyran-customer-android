@@ -87,7 +87,7 @@ internal fun Partners(vm: CustomerViewModel, preview: Boolean = false) {
     suspend fun load(append: Boolean = false) {
         val result = state.run {
             vm.customerFeature("partner-stores", JSONObject()
-                .put("query", appliedQuery).put("city_id", cityId).put("cursor", if (append) cursor else "")
+                .put("query", appliedQuery).put("city_id", cityId).put("closest_only", preview).put("cursor", if (append) cursor else "")
                 .put("limit", if (preview) 3 else 20))
                 .also { it.getJSONArray("stores") }
         } ?: return
@@ -106,7 +106,8 @@ internal fun Partners(vm: CustomerViewModel, preview: Boolean = false) {
         return
     }
     FormCard("خدمات و فروشگاه‌های همکار", Icons.Outlined.Storefront) {
-        if(cityName.isNotBlank()) Text("اول فروشگاه‌های $cityName، بعد شهرهای دیگر.")
+        if(cityName.isNotBlank() && appliedQuery.isBlank())
+            Text("فروشگاه‌های $cityName در اولویت‌اند؛ اگر نبود، شهرهای نزدیک پیشنهاد می‌شوند.")
         if (preview) {
             Text("فروشگاه‌های همکار را ببینید و کد فروشگاه را پیدا کنید.")
             TextButton(onClick = { vm.tab = "partners" }) { Text("مشاهده همه") }
