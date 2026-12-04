@@ -27,6 +27,7 @@ import ir.namyranservice.customer.data.CoreFailure
 import ir.namyranservice.customer.data.objects
 import ir.namyranservice.customer.ui.persianDigits
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.UUID
@@ -225,7 +226,15 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
     LaunchedEffect(page, ticket, ticketsEnabled) {
         when (page) {
             "home" -> request("tickets")
-            "tickets", "messages" -> request(page)
+            "tickets" -> request("tickets")
+            "messages" -> {
+                request("messages")
+                // Refresh the open ticket only; this is not live chat or a push notification.
+                while (ticketsEnabled && state.error.isBlank()) {
+                    delay(15000)
+                    request("messages")
+                }
+            }
             // Live chat has no verified Core endpoint; don't present ticket replies as live chat.
         }
     }
@@ -299,10 +308,16 @@ internal fun Support(vm: CustomerViewModel, onCall: (String) -> Unit, onChangeCi
                         Column(Modifier.padding(12.dp)) {
                             Text(if (mine) "شما" else "پشتیبانی", fontWeight = FontWeight.Bold)
                             Text(row.optString("message"))
+                            supportMessageLocalTime(row.optString("created_at"))?.let { time ->
+                                Text(persianDigits(time), style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 }
             }
+        }
+        if (page == "messages" && state.data != null && state.data?.optBoolean("can_reply") == false) {
+            Text("امکان ارسال پاسخ به این تیکت وجود ندارد.")
         }
         val canWrite = page == "new" || page == "messages" && state.data?.optBoolean("can_reply") == true
         if (canWrite) {
