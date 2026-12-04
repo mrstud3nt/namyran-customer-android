@@ -51,6 +51,7 @@ private class FeatureState {
                 "nsc_customer_session_denied", "nsc_session_expired", "rest_forbidden", "support_auth_required" -> "دسترسی به این بخش تأیید نشد. وضعیت ورود خود را بررسی کنید."
                 "support_invalid_input" -> "اطلاعات تیکت یا پیام معتبر نیست. متن واردشده را بررسی کنید."
                 "support_ticket_not_found" -> "تیکت پیدا نشد یا اجازه مشاهده آن را ندارید."
+                "support_ticket_closed" -> "این تیکت بسته شده است و امکان ارسال پاسخ وجود ندارد."
                 "support_idempotency_conflict" -> "ارسال با اطلاعات قبلی مطابقت ندارد. پیش از تلاش دوباره وضعیت تیکت را بررسی کنید."
                 "support_rate_limit", "nsc_rate_limited" -> "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
                 "support_schema_unavailable", "support_unavailable" -> "پشتیبانی موقتاً آماده نیست. کمی بعد دوباره تلاش کنید."
