@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import ir.namyranservice.customer.data.*
 import ir.namyranservice.customer.domain.NativeRules
+import ir.namyranservice.customer.domain.ServiceRecipientPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -164,6 +165,40 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
     var pending by mutableStateOf<JSONObject?>(null); private set
     var tab by mutableStateOf("home")
     var creating by mutableStateOf(false)
+        private set
+    var requestForOther by mutableStateOf(false)
+        private set
+    var serviceRecipientName by mutableStateOf("")
+        private set
+    var serviceRecipientMobile by mutableStateOf("")
+        private set
+
+    private fun recipientFeatureEnabled(catalog: JSONObject?) = ServiceRecipientPolicy.enabled(
+        catalog?.optJSONObject("customerMobile")?.optJSONObject("features")?.opt("service_recipient")
+    )
+    fun serviceRecipientEnabled(): Boolean = recipientFeatureEnabled(config)
+    fun chooseServiceRecipient(forOther: Boolean) {
+        if (busy || (forOther && !serviceRecipientEnabled())) return
+        if (forOther) requestForOther = true else resetServiceRecipient()
+        dismissError()
+    }
+    fun setServiceRecipientName(value: String) {
+        if (requestForOther && !busy) serviceRecipientName = value.take(ServiceRecipientPolicy.NAME_MAX)
+    }
+    fun setServiceRecipientMobile(value: String) {
+        if (requestForOther && !busy) serviceRecipientMobile = ServiceRecipientPolicy.displayMobile(value)
+    }
+    private fun resetServiceRecipient() {
+        requestForOther = false
+        serviceRecipientName = ""
+        serviceRecipientMobile = ""
+    }
+    fun leaveRequest() {
+        if (busy) return
+        resetServiceRecipient()
+        creating = false
+        saveDraft()
+    }
     var step by mutableIntStateOf(0)
     private val displaySettings = store.read("display")
     var appearance by mutableStateOf(displaySettings?.optString("appearance")?.takeIf { it in setOf("dark", "light", "system") }
@@ -239,7 +274,22 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
             catch (e: Exception) {
                 if(BuildConfig.DEBUG)android.util.Log.w("NamyranStage", "operation_failed:"+e.javaClass.simpleName+":"+(e.cause?.javaClass?.simpleName?:"none")+(if(e is CoreFailure)":"+e.code else ""))
                 main.post {
-                if(e is CoreFailure&&pending!=null&&NativeRules.rejectedBeforeInsert(e.code)){pending=null;store.write("pending",null);creating=true;step=0}
+                if (e is CoreFailure && pending != null && NativeRules.rejectedBeforeInsert(e.code)) {
+                    // A server-confirmed pre-insert rejection ends this attempt. If it
+                    // belonged to this account, return contact only to the in-memory form.
+                    val rejected = pending?.takeIf { it.optString("owner_mobile") == mobile }
+                        ?.optJSONObject("service_recipient")
+                    pending = null
+                    store.write("pending", null)
+                    resetServiceRecipient()
+                    if (rejected?.optString("mode") == "other") {
+                        requestForOther = true
+                        serviceRecipientName = rejected.optString("name")
+                        serviceRecipientMobile = rejected.optString("mobile")
+                    }
+                    creating = true
+                    step = if (e.code.startsWith("nsc_recipient_")) 1 else 0
+                }
                 if (e is CoreFailure && e.code in setOf("nsc_customer_session_denied","nsc_session_expired","nsc_my_requests_auth")) clearSession()
                 if (e is CoreFailure && e.code == "nsc_otp_cooldown") {
                     val seconds = e.details.optLong("remaining_seconds", 60).coerceIn(1, 900)
@@ -254,6 +304,7 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
     fun dismissError() { error=""; lastFailureCode="" }
     private fun auth() = JSONObject().put("mobile",mobile).put("verification_token",token)
     private fun clearSession() {
+        resetServiceRecipient()
         tab="home"; customerCity=null; accountDetailsRequested=false; emailLoaded=false; verifiedEmail="";pendingEmail="";token=""; sessionTtlSeconds=0; otpSent=false; loggedIn=false; accountName=""; requests=emptyList();addresses=emptyList();addressesLoaded=false;tracking=null
         images=emptyList();if(pending==null)imageStore.clear();receiptInAccount=false;requestsLoaded=false;name="";address="";description="";city="";area="";latitude="";longitude="";accuracy="";model="";item=JSONObject();items=emptyList();terms=false;creating=false;store.write("draft",null);store.write("receipt",null);store.write("session",null);store.write("address_operation",null);api.clearCookies()
     }
@@ -490,6 +541,10 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
 
     fun loadAddresses() { if(!loggedIn)return;launchTask {val r=api.post("customer-addresses",auth().put("action","list"));return@launchTask {addresses=r.array("rows").objects();addressesLoaded=true}} }
     fun saveRequestAddress(label: String) {
+        if (requestForOther) {
+            error = "نشانی درخواست شخص دیگر در حساب شما ذخیره نمی‌شود."
+            return
+        }
         if (!loggedIn || address.trim().length < 8 || latitude.toDoubleOrNull() == null || longitude.toDoubleOrNull() == null) {
             error = "برای ذخیره نشانی، آدرس دقیق و موقعیت آن را وارد کنید."
             return
@@ -569,6 +624,7 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
             if (preferred != null && catalog.optJSONObject("customerMobile")?.array("cities")
                     ?.objects()?.any { it.optString("id") == preferred } == true) city = preferred
         }
+        resetServiceRecipient()
         receipt=null;receiptInAccount=false;creating=true;step=0
         if (serviceId != null && item.optString("service_type") != serviceId) changeItem("service_type",serviceId)
         if (category != null && selectedDevice != null) {
@@ -616,6 +672,9 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
         1 -> {
             val cities=config?.optJSONObject("customerMobile")?.array("cities")?.objects().orEmpty()
             when {
+                requestForOther && !serviceRecipientEnabled() -> "ثبت برای شخص دیگر فعلاً در دسترس نیست؛ انتخاب درخواست را بررسی کنید."
+                requestForOther && ServiceRecipientPolicy.contact(serviceRecipientName, serviceRecipientMobile) == null ->
+                    "نام کامل و شماره همراه معتبر شخص دریافت‌کننده را وارد کنید."
                 cities.none{it.optString("id")==city} -> "شهر فعال محل خدمت را انتخاب کنید."
                 name.trim().length<3 || address.trim().length<8 -> "نام کامل و نشانی دقیق را وارد کنید."
                 config?.optBoolean("locationRequired")==true && (latitude.isBlank()||longitude.isBlank()) ->
@@ -688,14 +747,37 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
             .put("terms_accepted","1").put("request_origin",if (BuildConfig.ENVIRONMENT == "stage") "android_stage" else "android_customer").put("submission_token",UUID.randomUUID().toString()).put("owner_mobile",mobile)
         payload.put("vip_required",if(allItems.any{it.optString("installation_package")=="vip"})"1" else "0")
         payload.put("tv_services",primary.optJSONArray("tv_services")?.toString()?:"[]")
+        if (requestForOther) {
+            val recipient = ServiceRecipientPolicy.contact(serviceRecipientName, serviceRecipientMobile)
+            if (recipient == null || !serviceRecipientEnabled()) {
+                error = "اطلاعات دریافت‌کننده را دوباره بررسی کنید."
+                step = 1
+                return
+            }
+            payload.put("service_recipient", JSONObject(recipient.requestFields()))
+        }
         payload.put("local_images",JSONArray(images))
-        pending=payload;store.write("pending",payload);retryPending()
+        // Only the encrypted, owner-bound pending submission may retain recipient contact;
+        // it must travel with the same idempotency key if the network outcome is unclear.
+        if (runCatching { store.write("pending", payload) }.isFailure) {
+            error = "آماده‌سازی امن درخواست انجام نشد. دوباره تلاش کنید."
+            return
+        }
+        pending = payload
+        resetServiceRecipient()
+        retryPending()
     }
     fun retryPending() {
         val saved=pending?:return
         if(!loggedIn){tab="profile";return}
         if(saved.optString("owner_mobile")!=mobile){error="ثبت معلق متعلق به حساب دیگری است؛ به همان حساب وارد شوید.";return}
         launchTask {
+            if (saved.has("service_recipient") && !recipientFeatureEnabled(api.config())) {
+                // Older Core releases would ignore an unknown field. Fail closed, keeping
+                // the pending attempt and its idempotency key, rather than retrying for self.
+                throw CoreFailure("recipient_flag_unconfirmed",
+                    "ثبت برای شخص دیگر فعلاً قابل بررسی نیست؛ درخواست معلق محفوظ است.")
+            }
             val payload=JSONObject(saved.toString()).put("mobile",mobile).put("verification_token",token)
             val selected=saved.array("local_images").objects()
             val maxFiles=ImageRules.maxFiles(config?.optInt("maxFiles",3)?:3)
@@ -703,6 +785,7 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
             if(selected.size>maxFiles||selected.any{it.optLong("size")>maxBytes})throw CoreFailure("image_limits_changed","محدودیت تصاویر در Core تغییر کرده است؛ ثبت قبلی را با پشتیبانی بررسی کنید.")
             payload.remove("local_images");payload.remove("owner_mobile")
             val result=api.post("requests",payload,selected,imageStore)
+            result.remove("service_recipient") // Never retain contact in the receipt.
             val filesConfirmed=selected.isEmpty()||(!result.optBoolean("duplicate")&&result.array("attachments").length()==selected.size)
             result.put("local_image_count",selected.size).put("local_images_confirmed",filesConfirmed)
             if(!result.optBoolean("success")||result.optInt("request_id")<=0||result.optString("tracking_code").isBlank())throw CoreFailure("submission_invalid","پاسخ ثبت درخواست معتبر نیست. همان درخواست را دوباره بررسی کنید.")
@@ -719,6 +802,7 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
             try {rows=api.post("my-requests",auth()).array("requests").objects()}catch(_:Exception){}
             return@launchTask {receipt=result;pending=null;images=emptyList();receiptInAccount=rows?.any{it.optString("tracking_code")==result.optString("tracking_code")}==true
                 if(rows!=null){requests=rows!!;requestsLoaded=true}
+                resetServiceRecipient()
                 creating=false;tab="receipt";item=JSONObject();items=emptyList();terms=false;store.write("draft",null)
                 sendReceiptEmail(result,emailPayload)
             }

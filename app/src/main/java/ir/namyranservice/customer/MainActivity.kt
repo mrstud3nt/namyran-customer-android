@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    BackHandler(vm.loggedIn && (vm.creating || vm.tab in listOf("tracking","receipt","partners"))) { if(!vm.busy){if(vm.creating&&vm.step>0)vm.step-- else {vm.creating=false;vm.tab="home"};vm.saveDraft()} }
+    BackHandler(vm.loggedIn && (vm.creating || vm.tab in listOf("tracking","receipt","partners"))) { if(!vm.busy){if(vm.creating&&vm.step>0){vm.step--;vm.saveDraft()} else {if(vm.creating)vm.leaveRequest();vm.tab="home"}} }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         NamyranTheme(vm.dark) {
             CustomerReleaseNotice()
@@ -576,7 +576,7 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
 @Composable private fun RequestFlow(vm:CustomerViewModel){
     val config=vm.config!!;val item=vm.item;val context=LocalContext.current
     val headings=listOf("انتخاب خدمت و دستگاه","نشانی و شرح درخواست","زمان پیشنهادی مراجعه","بازبینی و ثبت")
-    ExpressiveRequestHeader(vm.step,headings[vm.step]) { vm.saveDraft();vm.creating=false }
+    ExpressiveRequestHeader(vm.step,headings[vm.step],vm::leaveRequest)
     if(item.optString("service_type")=="warranty"){
         BrandBanner(centered=true) {
             Icon(Icons.Outlined.VerifiedUser,null,tint=Color.White,modifier=Modifier.size(40.dp))
@@ -671,6 +671,27 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
         }
         1->{
             Panel("اطلاعات مشتری","شماره همراه تأییدشده · ${vm.mobile}")
+            if (vm.serviceRecipientEnabled() || vm.requestForOther) {
+                FormCard("دریافت‌کنندهٔ خدمت", Icons.Outlined.PersonOutline) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !vm.requestForOther, onClick = { vm.chooseServiceRecipient(false) },
+                            label = { Text("برای خودم") }, enabled = !vm.busy)
+                        FilterChip(selected = vm.requestForOther, onClick = { vm.chooseServiceRecipient(true) },
+                            label = { Text("برای شخص دیگر") }, enabled = !vm.busy && vm.serviceRecipientEnabled())
+                    }
+                    if (vm.requestForOther) {
+                        if (!vm.serviceRecipientEnabled()) {
+                            Text("ثبت برای شخص دیگر فعلاً در دسترس نیست.", color = MaterialTheme.colorScheme.error)
+                        }
+                        Field("نام و نام خانوادگی دریافت‌کننده", vm.serviceRecipientName,
+                            vm::setServiceRecipientName, !vm.busy && vm.serviceRecipientEnabled())
+                        Field("شماره همراه دریافت‌کننده", vm.serviceRecipientMobile,
+                            vm::setServiceRecipientMobile, !vm.busy && vm.serviceRecipientEnabled(), type = KeyboardType.Phone)
+                        Text("با اجازهٔ دریافت‌کننده، شمارهٔ او را فقط برای هماهنگی مراجعه وارد کنید. حساب و رسید برای شما می‌ماند.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             FormCard("محل خدمت",Icons.Outlined.Place) {
             val cities=config.optJSONObject("customerMobile")?.array("cities")?.objects().orEmpty()
             if(cities.isEmpty())Panel("شهر فعالی دریافت نشد","محدوده خدمات باید توسط مدیریت Core فعال شود.")
@@ -680,7 +701,7 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
             val areas=groups.flatMap{g->g.array("areas").objects().map{a->a.optString("title") to (g.optString("title")+" · "+a.optString("title"))}}
             if(areas.isNotEmpty())ExpressivePicker("محله / محدوده",areas,vm.area,!vm.busy){vm.area=it;vm.saveDraft()}
             Field("نشانی دقیق، پلاک و واحد",vm.address,{vm.address=it;vm.saveDraft()},!vm.busy,lines=3)
-            if(vm.latitude.isNotBlank()) {
+            if(vm.latitude.isNotBlank() && !vm.requestForOther) {
                 var addressLabel by rememberSaveable { mutableStateOf("home") }
                 Text("عنوان نشانی برای ذخیره در حساب",style=MaterialTheme.typography.labelLarge)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -696,7 +717,8 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
             vm.addresses.forEach{row->val a=try{JSONObject(row.optString("data_json"))}catch(_:Exception){JSONObject()};OutlinedButton(onClick={vm.address=a.optString("address");vm.latitude=a.optString("latitude");vm.longitude=a.optString("longitude");vm.accuracy="";vm.saveDraft()},modifier=Modifier.fillMaxWidth()){Text(a.optString("address"))}}
             }
             FormCard("اطلاعات و شرح درخواست",Icons.Outlined.Edit) {
-                Field("نام و نام خانوادگی",vm.name,{vm.name=it;vm.saveDraft()},!vm.busy)
+                Field(if (vm.requestForOther) "نام و نام خانوادگی صاحب حساب" else "نام و نام خانوادگی",
+                    vm.name,{vm.name=it;vm.saveDraft()},!vm.busy)
                 val installation = vm.item.optString("service_type") == "install" ||
                     vm.items.any { it.optString("service_type") == "install" }
                 val descriptionLabel = if(installation) "توضیحات تکمیلی (اختیاری)"
@@ -757,7 +779,11 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
             val place=listOf(city,vm.area,vm.address).filter(String::isNotBlank).joinToString("، ")
             val location=if(vm.latitude.isNotBlank() && vm.longitude.isNotBlank())
                 "موقعیت محل خدمت تأیید شده است." else "برای این نشانی، نقطه‌ای ثبت نشده است."
-            ReviewSection("دریافت‌کننده و شمارهٔ هماهنگی",listOf(vm.name,vm.mobile)
+            val contact = if (vm.requestForOther) listOf(vm.serviceRecipientName, vm.serviceRecipientMobile)
+                else listOf(vm.name, vm.mobile)
+            ReviewSection("دریافت‌کننده و شمارهٔ هماهنگی",contact
+                .filter(String::isNotBlank).joinToString("\n"),!vm.busy){vm.step=1}
+            if (vm.requestForOther) ReviewSection("صاحب حساب و رسید",listOf(vm.name,vm.mobile)
                 .filter(String::isNotBlank).joinToString("\n"),!vm.busy){vm.step=1}
             ReviewSection("نشانی و موقعیت محل خدمت",listOf(place,location).filter(String::isNotBlank)
                 .joinToString("\n"),!vm.busy){vm.step=1}
@@ -777,8 +803,8 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
         text={Text(proposedTime(vm.date,vm.slot)+"\nاین زمان برای هماهنگی ثبت می‌شود.")},
         confirmButton={TextButton(onClick={confirmTime=false;vm.next()},enabled=availableTime&&!vm.busy){Text("تأیید و ادامه")}},
         dismissButton={TextButton(onClick={confirmTime=false}){Text("تغییر تاریخ یا ساعت")}})
-    if(vm.step<3)ExpressiveRequestNavigation(!vm.busy&&(vm.step!=2 || availableTime),{if(vm.step==2)confirmTime=true else vm.next()}) { if(vm.step>0)vm.step-- else vm.creating=false;vm.saveDraft() }
-    else OutlinedButton(onClick={if(vm.step>0)vm.step-- else vm.creating=false;vm.saveDraft()},enabled=!vm.busy,modifier=Modifier.fillMaxWidth()){Text("بازگشت")}
+    if(vm.step<3)ExpressiveRequestNavigation(!vm.busy&&(vm.step!=2 || availableTime),{if(vm.step==2)confirmTime=true else vm.next()}) { if(vm.step>0){vm.step--;vm.saveDraft()} else vm.leaveRequest() }
+    else OutlinedButton(onClick={if(vm.step>0){vm.step--;vm.saveDraft()} else vm.leaveRequest()},enabled=!vm.busy,modifier=Modifier.fillMaxWidth()){Text("بازگشت")}
 }
 
 @Composable private fun ReviewSection(title: String, body: String, enabled: Boolean, edit: () -> Unit) {
