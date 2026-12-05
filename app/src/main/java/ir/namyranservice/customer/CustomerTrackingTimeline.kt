@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -27,6 +28,7 @@ import ir.namyranservice.customer.domain.TimelineEntry
 import ir.namyranservice.customer.domain.TimelineState
 import ir.namyranservice.customer.domain.displayTimeline
 import kotlinx.coroutines.delay
+import org.json.JSONObject
 
 @Composable
 internal fun Tracking(vm:CustomerViewModel) {
@@ -42,6 +44,13 @@ internal fun Tracking(vm:CustomerViewModel) {
             while(true){delay(30_000L);vm.refreshTrackingSnapshot(code)}
         }
     }
+    TrackingContent(request, onBack = { vm.tab = "requests" })
+}
+
+@Composable
+internal fun TrackingContent(request: JSONObject, onBack: () -> Unit) {
+    val code = request.optString("tracking_code")
+    val closed = request.optString("status") in setOf("completed", "cancelled", "closed")
     val work=request.optJSONObject("work")
     val entries=request.array("workflow").objects().mapIndexedNotNull { i,row ->
         val title=row.optString("label").ifBlank{row.optString("title")}.takeIf{it.isNotBlank()}?:return@mapIndexedNotNull null
@@ -72,7 +81,7 @@ internal fun Tracking(vm:CustomerViewModel) {
             if(date.isNotBlank())Text("زمان مراجعه: $date",color=scheme.onSurfaceVariant)
         }
     }
-    OutlinedButton(onClick = { vm.tab = "requests" }, modifier = Modifier.fillMaxWidth()) {
+    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
         Text("بازگشت به درخواست‌ها")
     }
     if(entries.isEmpty())return
@@ -82,7 +91,8 @@ internal fun Tracking(vm:CustomerViewModel) {
             displayTimeline(entries,closed).forEach { row ->
                 val current=row.state==TimelineState.CURRENT
                 val done=row.state==TimelineState.COMPLETED
-                Surface(shape=RoundedCornerShape(16.dp),color=if(current)scheme.secondaryContainer else scheme.surface) {
+                Surface(modifier = Modifier.testTag("tracking-step-${row.entry.id}"),
+                    shape=RoundedCornerShape(16.dp),color=if(current)scheme.secondaryContainer else scheme.surface) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=8.dp),
                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         val color=if(current)scheme.onSecondaryContainer else if(done)scheme.primary else scheme.onSurfaceVariant
