@@ -21,14 +21,26 @@ class NativeRulesTest {
         assertTrue(NativeRules.isCustomBrand("سایر مدل‌ها"))
         assertFalse(NativeRules.isCustomBrand("LG"))
     }
-    @Test fun onlyExactStageBaseIsAllowed(){
-        assertTrue(NativeRules.allowedBase("https://stage.namyranservice.ir/wp-json/"))
-        listOf("http://stage.namyranservice.ir/wp-json/","https://namyranservice.ir/wp-json/","https://namyran.ir/wp-json/","https://stage.namyranservice.ir.evil.test/wp-json/","https://user@stage.namyranservice.ir/wp-json/","https://stage.namyranservice.ir:443/wp-json/","https://stage.namyranservice.ir/wp-json/?target=other","https://stage.namyranservice.ir/wp-json/#other","https://stage.namyranservice.ir/other/","bad").forEach{assertFalse(it,NativeRules.allowedBase(it))}
+    @Test fun onlyExactProductionBaseIsAllowed(){
+        assertTrue(NativeRules.allowedBase("https://namyranservice.ir/wp-json/"))
+        listOf(
+            "http://namyranservice.ir/wp-json/",
+            "https://stage.namyranservice.ir/wp-json/",
+            "https://namyran.ir/wp-json/",
+            "https://namyranservice.ir.evil.test/wp-json/",
+            "https://user@namyranservice.ir/wp-json/",
+            "https://namyranservice.ir:443/wp-json/",
+            "https://namyranservice.ir/wp-json/?target=other",
+            "https://namyranservice.ir/wp-json/#other",
+            "https://namyranservice.ir/other/",
+            "bad"
+        ).forEach { assertFalse(it, NativeRules.allowedBase(it)) }
     }
     @Test fun environmentsCannotCrossOrUseCloneHosts(){
         assertTrue(NativeRules.allowedBase("https://namyranservice.ir/wp-json/", "production"))
         assertFalse(NativeRules.allowedBase("https://stage.namyranservice.ir/wp-json/", "production"))
         assertFalse(NativeRules.allowedBase("https://namyranservice.ir/wp-json/", "stage"))
+        assertFalse(NativeRules.allowedBase("https://stage.namyranservice.ir/wp-json/", "stage"))
         listOf("stage", "production", "clone2", "").forEach { environment ->
             assertFalse(NativeRules.allowedBase("https://clone2.namyranservice.ir/wp-json/", environment))
             assertFalse(NativeRules.allowedBase("https://namyranservice.ir.evil.test/wp-json/", environment))

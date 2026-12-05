@@ -34,6 +34,22 @@ jobs:
           grep -F 'https://namyranservice.ir/wp-json/' "$FILE"
           if grep -E 'stage[.]namyranservice|clone2[.]namyranservice' "$FILE"; then exit 1; fi
           APK=app/build/outputs/apk/debug/app-debug.apk
+          python3 - "$APK" <<'PY'
+          import re
+          import sys
+          from zipfile import ZipFile
+
+          with ZipFile(sys.argv[1]) as apk:
+              dex_names = [name for name in apk.namelist() if re.fullmatch(r"classes[0-9]*\.dex", name)]
+              dex_bytes = [apk.read(name) for name in dex_names]
+          production = b"https://namyranservice.ir/wp-json/"
+          retired = (b"stage.namyranservice.ir", b"clone2.namyranservice.ir")
+          if not any(production in dex for dex in dex_bytes):
+              sys.exit("Packaged Android DEX is missing the production API URL")
+          if any(host in dex for dex in dex_bytes for host in retired):
+              sys.exit("Packaged Android DEX still contains a retired API host")
+          print("Production API URL verified in APK DEX; no retired hosts")
+          PY
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee apk-identity.txt
           grep -F "package: name='ir.namyranservice.customer'" apk-identity.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > apk-signature.txt
