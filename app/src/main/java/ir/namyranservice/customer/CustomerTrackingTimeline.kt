@@ -72,6 +72,9 @@ internal fun Tracking(vm:CustomerViewModel) {
             if(date.isNotBlank())Text("زمان مراجعه: $date",color=scheme.onSurfaceVariant)
         }
     }
+    OutlinedButton(onClick = { vm.tab = "requests" }, modifier = Modifier.fillMaxWidth()) {
+        Text("بازگشت به درخواست‌ها")
+    }
     if(entries.isEmpty())return
     Text("مراحل درخواست",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
     OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(25.dp)){
@@ -94,7 +97,7 @@ internal fun Tracking(vm:CustomerViewModel) {
                             Text(row.entry.title,color=color,fontWeight=if(current||done) FontWeight.Bold else FontWeight.Medium)
                             if(row.entry.time.isNotBlank())Text(row.entry.time,color=color,style=MaterialTheme.typography.labelSmall)
                         }
-                        Text(when{current->"مرحلهٔ فعلی";done->"انجام شد";else->"در انتظار"},color=color,style=MaterialTheme.typography.labelSmall)
+                        Text(when{current->"مرحلهٔ فعلی";done->"انجام شد";closed->"انجام نشده";else->"در انتظار"},color=color,style=MaterialTheme.typography.labelSmall)
                     }
                 }
             }
