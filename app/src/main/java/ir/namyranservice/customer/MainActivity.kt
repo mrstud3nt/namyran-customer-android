@@ -687,7 +687,7 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
                             vm::setServiceRecipientName, !vm.busy && vm.serviceRecipientEnabled())
                         Field("شماره همراه دریافت‌کننده", vm.serviceRecipientMobile,
                             vm::setServiceRecipientMobile, !vm.busy && vm.serviceRecipientEnabled(), type = KeyboardType.Phone)
-                        Text("با اجازهٔ دریافت‌کننده، شمارهٔ او را فقط برای هماهنگی مراجعه وارد کنید. حساب و رسید برای شما می‌ماند.",
+                        Text("با اجازهٔ دریافت‌کننده، شمارهٔ او را فقط برای هماهنگی مراجعه وارد کنید. حساب و رسید برای شما می‌ماند و اطلاعات تماس و نشانی او در پیش‌نویس ذخیره نمی‌شود.",
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }

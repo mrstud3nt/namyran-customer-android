@@ -179,7 +179,13 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
     fun serviceRecipientEnabled(): Boolean = recipientFeatureEnabled(config)
     fun chooseServiceRecipient(forOther: Boolean) {
         if (busy || (forOther && !serviceRecipientEnabled())) return
-        if (forOther) requestForOther = true else resetServiceRecipient()
+        if (forOther == requestForOther) return
+        if (forOther) requestForOther = true else {
+            clearOtherServiceLocation()
+            resetServiceRecipient()
+        }
+        terms = false
+        saveDraft()
         dismissError()
     }
     fun setServiceRecipientName(value: String) {
@@ -193,8 +199,17 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
         serviceRecipientName = ""
         serviceRecipientMobile = ""
     }
+    private fun clearOtherServiceLocation() {
+        city = customerCity?.id.orEmpty()
+        area = ""
+        address = ""
+        latitude = ""
+        longitude = ""
+        accuracy = ""
+    }
     fun leaveRequest() {
         if (busy) return
+        if (requestForOther || pending?.has("service_recipient") == true) clearOtherServiceLocation()
         resetServiceRecipient()
         creating = false
         saveDraft()
@@ -731,7 +746,16 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
         images=images.filter{it.optString("id")!=id};saveDraft()
     }
     fun saveDraft() {
-        store.write("draft",JSONObject().put("images",JSONArray(images)).put("owner_mobile",mobile).put("item",item).put("items",JSONArray(items)).put("name",name).put("model",model).put("description",description).put("city",city).put("area",area).put("address",address).put("date",date).put("slot",slot).put("latitude",latitude).put("longitude",longitude).put("accuracy",accuracy))
+        val isPrivateRecipientLocation = requestForOther || pending?.has("service_recipient") == true
+        store.write("draft", JSONObject()
+            .put("images", JSONArray(images)).put("owner_mobile", mobile).put("item", item).put("items", JSONArray(items))
+            .put("name", name).put("model", model).put("description", description).put("date", date).put("slot", slot)
+            .put("city", if (isPrivateRecipientLocation) "" else city)
+            .put("area", if (isPrivateRecipientLocation) "" else area)
+            .put("address", if (isPrivateRecipientLocation) "" else address)
+            .put("latitude", if (isPrivateRecipientLocation) "" else latitude)
+            .put("longitude", if (isPrivateRecipientLocation) "" else longitude)
+            .put("accuracy", if (isPrivateRecipientLocation) "" else accuracy))
     }
     fun submit() {
         if(!loggedIn||!terms||busy||pending!=null){error="ورود به حساب و پذیرش شرایط لازم است.";return}
@@ -802,6 +826,7 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
             try {rows=api.post("my-requests",auth()).array("requests").objects()}catch(_:Exception){}
             return@launchTask {receipt=result;pending=null;images=emptyList();receiptInAccount=rows?.any{it.optString("tracking_code")==result.optString("tracking_code")}==true
                 if(rows!=null){requests=rows!!;requestsLoaded=true}
+                if (saved.has("service_recipient")) clearOtherServiceLocation()
                 resetServiceRecipient()
                 creating=false;tab="receipt";item=JSONObject();items=emptyList();terms=false;store.write("draft",null)
                 sendReceiptEmail(result,emailPayload)
