@@ -123,7 +123,7 @@ internal fun Partners(vm: CustomerViewModel, preview: Boolean = false) {
             TextButton(onClick = { vm.tab = "partners" }) { Text("مشاهده همه") }
         } else {
             OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(),
-                label = { Text("نام، شهر یا کد فروشگاه") }, singleLine = true,
+                label = { Text("نام، شهر، آدرس یا کد فروشگاه") }, singleLine = true,
                 leadingIcon = { Icon(Icons.Outlined.Search, null) })
             Button(enabled = !state.loading, onClick = {
                 if (appliedQuery == query.trim()) scope.launch { load() }
