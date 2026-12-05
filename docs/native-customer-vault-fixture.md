@@ -8,8 +8,8 @@ authorization, identity recovery/revocation, registration, and proxy checks.
 The paired item uses a new Android AES-GCM SecureStore slot. Both tokens,
 owner binding and expiry timestamps are replaced as one committed record.
 The coordinator must be single per account-store process. It accepts a
-trusted server timestamp from a future bound transport (not local system
-clock), refuses mismatched token selectors and any changed absolute expiry,
+strict integer server_time from the response via the dormant wire parser,
+to be supplied via a future bound transport (not local system clock), refuses mismatched token selectors and any changed absolute expiry,
 and requires a durable erase before a single-use rotate. Lost successful
 responses, invalid rotations, uncertain local writes, and process loss
 during rotation result in interactive sign-in, never retry of the old pair.

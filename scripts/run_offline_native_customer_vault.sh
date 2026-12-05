@@ -39,6 +39,7 @@ expected = {
     },
     "ir.namyranservice.customer.OfflineNativeVaultStorageTest": {
         "encryptedPairRestoresAndClearsAsOneRecord",
+        "strictServerTimeParsesNestedOtpAndDirectRefreshOnly",
     },
 }
 seen = {cls: set() for cls in expected}
