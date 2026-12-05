@@ -28,9 +28,12 @@ class ServiceRecipientPolicyTest {
             "+989120000000", "0912-0000000", "0912 0000000", "09120000000 x9")) {
             assertNull(ServiceRecipientPolicy.contact("سارا نمونه", number))
         }
-        for (name in listOf("", "ab", "123", "ن\nام آزمون", "a\u202Eb", "س".repeat(121))) {
+        for (name in listOf("", "a", "123", "سارا نمونه42", "سارا<نمونه>", "ن\nام آزمون", "a\u202Eb", "س".repeat(101))) {
             assertNull(ServiceRecipientPolicy.contact(name, "09120000000"))
         }
         assertNotNull(ServiceRecipientPolicy.contact("سارا نمونه‌پور", "09120000000"))
+        assertNotNull(ServiceRecipientPolicy.contact("آر", "09120000000"))
+        assertNotNull(ServiceRecipientPolicy.contact("Anne-Marie O’Connor", "09120000000"))
+        assertEquals(100, ServiceRecipientPolicy.displayName("س".repeat(101)).length)
     }
 }

@@ -189,7 +189,7 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
         dismissError()
     }
     fun editServiceRecipientName(value: String) {
-        if (requestForOther && !busy) serviceRecipientName = value.take(ServiceRecipientPolicy.NAME_MAX)
+        if (requestForOther && !busy) serviceRecipientName = ServiceRecipientPolicy.displayName(value)
     }
     fun editServiceRecipientMobile(value: String) {
         if (requestForOther && !busy) serviceRecipientMobile = ServiceRecipientPolicy.displayMobile(value)
