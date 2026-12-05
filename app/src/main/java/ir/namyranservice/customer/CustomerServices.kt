@@ -80,6 +80,7 @@ internal fun Partners(vm: CustomerViewModel, preview: Boolean = false) {
     var appliedQuery by rememberSaveable { mutableStateOf("") }
     val cityId = vm.customerCity?.id.orEmpty()
     val cityName = vm.customerCity?.title.orEmpty()
+    var selectedCode by rememberSaveable(vm.mobile,cityId) { mutableStateOf("") }
     var cursor by remember(vm.mobile,cityId) { mutableStateOf("") }
     var stores by remember(vm.mobile,cityId) { mutableStateOf<List<JSONObject>>(emptyList()) }
     val state = remember(vm.mobile,cityId) { FeatureState() }
@@ -100,6 +101,15 @@ internal fun Partners(vm: CustomerViewModel, preview: Boolean = false) {
         stores = emptyList()
         cursor = ""
         if (available) load()
+    }
+    val selectedStore = stores.firstOrNull { it.optString("code") == selectedCode }
+    BackHandler(selectedStore != null) { selectedCode = "" }
+    if (selectedStore != null) {
+        FormCard("اطلاعات فروشگاه", Icons.Outlined.Storefront) {
+            TextButton(onClick = { selectedCode = "" }) { Text("بازگشت به فروشگاه‌ها") }
+            PartnerCard(selectedStore)
+        }
+        return
     }
     if (!available) {
         if (!preview) FormCard("فروشگاه‌های همکار", Icons.Outlined.Storefront) { Text("فهرست فروشگاه‌ها فعلاً در دسترس نیست.") }
@@ -127,7 +137,9 @@ internal fun Partners(vm: CustomerViewModel, preview: Boolean = false) {
         if (stores.isEmpty() && state.data != null && !state.loading && state.error.isBlank()) {
             Text("فروشگاهی پیدا نشد.")
         }
-        stores.forEach { PartnerCard(it) }
+        stores.forEach { store ->
+            PartnerCard(store, onDetails = { selectedCode = store.optString("code") })
+        }
         if (!preview && cursor.isNotBlank()) {
             OutlinedButton(onClick = { scope.launch { load(append = true) } }, enabled = !state.loading) {
                 Text("فروشگاه‌های بیشتر")
@@ -137,7 +149,7 @@ internal fun Partners(vm: CustomerViewModel, preview: Boolean = false) {
 }
 
 @Composable
-private fun PartnerCard(store: JSONObject) {
+private fun PartnerCard(store: JSONObject, onDetails: (() -> Unit)? = null) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val code = store.optString("code")
@@ -167,6 +179,7 @@ private fun PartnerCard(store: JSONObject) {
                     Text(if (copied) "کد کپی شد" else "کپی کد فروشگاه")
                 }
             }
+            if (onDetails != null) TextButton(onClick = onDetails) { Text("مشاهده اطلاعات فروشگاه") }
             val phone = PartnerContactPolicy.phone(store.optString("phone"))
             val coordinates = PartnerContactPolicy.coordinates(store.optDouble("latitude"), store.optDouble("longitude"))
             if (phone != null || coordinates != null) {
