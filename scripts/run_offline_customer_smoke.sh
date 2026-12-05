@@ -13,13 +13,16 @@ run_class() {
   local output="offline-smoke-results/$name"
   mkdir -p "$output"
   rm -rf "$reports"
+  local gradle_status=0
   gradle --no-daemon --stacktrace -PnamyranEnvironment=production \
     "-Pandroid.testInstrumentationRunnerArguments.class=ir.namyranservice.customer.$name" \
-    :app:connectedDebugAndroidTest
-  cp -a "$reports/." "$output/"
+    :app:connectedDebugAndroidTest || gradle_status=$?
+  if [[ -d "$reports" ]]; then cp -a "$reports/." "$output/" || return 1; fi
+  return "$gradle_status"
 }
-run_class OfflineLoginSmokeTest
-run_class AttachmentStoreTest
+result=0
+run_class OfflineLoginSmokeTest || result=1
+run_class AttachmentStoreTest || result=1
 
 python3 - <<'PY'
 from pathlib import Path
@@ -30,17 +33,27 @@ expected = {
     "AttachmentStoreTest": {"encryptedCopySurvivesOriginalRemovalAndRejectsTampering",
                             "rejectsOversizeAndDisguisedFiles"},
 }
+failed = False
 for suite, wanted in expected.items():
     seen = set()
     for path in (Path("offline-smoke-results") / suite).rglob("*.xml"):
         for testcase in ET.parse(path).getroot().iter("testcase"):
             if testcase.get("classname") != "ir.namyranservice.customer." + suite:
-                raise SystemExit(f"Unexpected test class in {suite}")
-            if any(child.tag in {"failure", "error", "skipped"} for child in testcase):
-                raise SystemExit(f"Unsuccessful case: {testcase.get('name')}")
+                print(f"Unexpected test class in {suite}")
+                failed = True
+                continue
+            problem = next((child for child in testcase if child.tag in {"failure", "error", "skipped"}), None)
+            if problem is not None:
+                print(f"{problem.tag.upper()}: {suite}.{testcase.get('name')}: {problem.get('message', '')[:400]}")
+                failed = True
+                continue
             seen.add(testcase.get("name"))
     if seen != wanted:
-        raise SystemExit(f"{suite} cases were {sorted(seen)}, expected {sorted(wanted)}")
+        print(f"{suite} passed {sorted(seen)}, expected {sorted(wanted)}")
+        failed = True
     for case in sorted(seen):
         print(f"PASS: {suite}.{case}")
+if failed:
+    raise SystemExit(1)
 PY
+exit "$result"
