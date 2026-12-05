@@ -13,12 +13,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import ir.namyranservice.customer.data.MultipartBody
 import ir.namyranservice.customer.domain.ServiceRecipientPolicy
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 
 /** Real recipient form and review composables, only synthetic local values, no ViewModel or networking. */
 @RunWith(AndroidJUnit4::class)
@@ -96,9 +98,12 @@ class OfflineRecipientSmokeTest {
         assertEquals("other", recipient.getString("mode"))
         assertEquals(recipientName, recipient.getString("name"))
         assertEquals(recipientMobile, recipient.getString("mobile"))
-        // This is the JSON string the ordinary multipart encoder gives the same Core input field.
-        val multipartField = JSONObject(payload.get("service_recipient").toString())
+        assertEquals(recipientMobile, JSONObject(payload.toString()).getJSONObject("service_recipient").getString("mobile"))
+        val wire = multipart(payload)
+        val multipartField = JSONObject(wire.substringAfter("name=\"service_recipient\"\r\n\r\n").substringBefore("\r\n--"))
+        assertEquals(recipientName, multipartField.getString("name"))
         assertEquals(recipientMobile, multipartField.getString("mobile"))
+        assertTrue(wire.contains("name=\"mobile\"\r\n\r\n$ownerMobile\r\n"))
 
         val draft = CustomerRecipientContract.draftLocation(
             JSONObject().put("owner_mobile", ownerMobile).put("name", ownerName)
@@ -120,6 +125,7 @@ class OfflineRecipientSmokeTest {
         ui.onNodeWithTag("recipient-account-save-address").performScrollTo().assertIsEnabled()
         assertTrue(CustomerRecipientContract.attach(payload, false, true, recipientName, recipientMobile))
         assertFalse(payload.has("service_recipient"))
+        assertFalse(multipart(payload).contains("name=\"service_recipient\""))
         assertEquals(ownerMobile, payload.getString("mobile"))
     }
 
@@ -130,6 +136,17 @@ class OfflineRecipientSmokeTest {
 
     private fun ownerPayload(name: String, mobile: String) =
         JSONObject().put("customer_name", name).put("mobile", mobile).put("address", "synthetic-address")
+
+    private fun multipart(payload: JSONObject): String {
+        val fields = payload.keys().asSequence().map { key -> key to payload.get(key).toString() }.toList()
+        val syntheticBytes = byteArrayOf(1, 2, 3)
+        val sample = MultipartBody("NamyranOfflineRecipient", fields,
+            listOf(MultipartBody.Part("image-1.png", "image/png", syntheticBytes.size.toLong()) { syntheticBytes }))
+        val output = ByteArrayOutputStream()
+        sample.writeTo(output)
+        assertEquals(sample.contentLength, output.size().toLong())
+        return output.toString(Charsets.UTF_8.name())
+    }
 
     private fun assertDisconnected() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
