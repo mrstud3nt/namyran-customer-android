@@ -587,6 +587,39 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
         val r=api.post("track",JSONObject().put("tracking_code",code).put("mobile",mobile).put("client_id",client))
         return@launchTask { tracking=r;tab="tracking" }
     } }
+    internal fun reviewableEstimate(): TrackingEstimate? =
+        if (!loggedIn || token.isBlank()) null else trackingEstimate(config,tracking)
+
+    internal fun submitEstimateDecision(estimateId:Long, approve:Boolean, note:String) {
+        val previous=tracking?:return
+        if(busy || tab!="tracking" || reviewableEstimate()?.id!=estimateId)return
+        val owner=mobile
+        val code=previous.optJSONObject("request")?.optString("tracking_code").orEmpty()
+        val client=store.read("client")?.optString("id").orEmpty()
+        val input=estimateDecisionPayload(previous,estimateId,approve,note,client,token)?:return
+        launchTask {
+            var confirmed=false
+            try {
+                confirmed=api.post("cost/decision",input).optBoolean("success")
+            } catch (_:Exception) {
+                // Unknown delivery or conflict: refresh only, never replay a decision.
+            }
+            val fresh=try {
+                trackingRefreshApi.post("track",JSONObject().put("tracking_code",code).put("mobile",owner)
+                    .put("client_id",client).put("session_token",input.getString("session_token")))
+                    .takeIf { it.optBoolean("success") && it.optJSONObject("request")?.optString("tracking_code")==code }
+            } catch (_:Exception) { null }
+            val safe=fresh?:JSONObject(previous.toString()).apply { remove("customer_action_tokens") }
+            return@launchTask {
+                if(loggedIn && mobile==owner && tab=="tracking" && tracking===previous) {
+                    tracking=safe
+                    if(confirmed) message=if(approve) "هزینه تأیید شد؛ پرداختی انجام نشد." else "درخواست بازبینی ثبت شد."
+                    else error="ثبت تصمیم تأیید نشد. وضعیت و مبلغ تازه را بررسی کنید."
+                }
+            }
+        }
+    }
+
     internal suspend fun refreshTrackingSnapshot(code:String) {
         if(!loggedIn || busy || tab!="tracking")return
         val owner=mobile

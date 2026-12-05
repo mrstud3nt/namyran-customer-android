@@ -44,6 +44,9 @@ internal fun Tracking(vm:CustomerViewModel) {
             while(true){delay(30_000L);vm.refreshTrackingSnapshot(code)}
         }
     }
+    vm.reviewableEstimate()?.let { quote ->
+        EstimateReviewCard(quote, vm.busy) { approved, note -> vm.submitEstimateDecision(quote.id, approved, note) }
+    }
     TrackingContent(request, onBack = { vm.tab = "requests" })
 }
 
@@ -113,4 +116,34 @@ internal fun TrackingContent(request: JSONObject, onBack: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+internal fun EstimateReviewCard(quote: TrackingEstimate, busy: Boolean, submit: (Boolean,String) -> Unit) {
+    var decision by remember(quote.id, quote.total) { mutableStateOf<Boolean?>(null) }
+    var note by remember(quote.id, quote.total) { mutableStateOf("") }
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("بررسی اعلام هزینه", fontWeight=FontWeight.Bold)
+            Text("مبلغ اعلام‌شده: ${quote.total}")
+            if (quote.description.isNotBlank()) Text(quote.description)
+            Text("تأیید هزینه، پرداخت انجام نمی‌دهد.")
+            Button(enabled=!busy,onClick={decision=true}) { Text("بررسی برای تأیید") }
+            OutlinedButton(enabled=!busy,onClick={decision=false}) { Text("درخواست بازبینی") }
+        }
+    }
+    val approve=decision ?: return
+    AlertDialog(onDismissRequest={decision=null},
+        title={Text(if(approve) "تأیید هزینه" else "درخواست بازبینی هزینه")},
+        text={Column {
+            Text("مبلغ اعلام‌شده: ${quote.total}")
+            if(approve) Text("با تأیید این مبلغ، هیچ پرداختی انجام نمی‌شود.")
+            else OutlinedTextField(note,{note=it.take(300)},label={Text("دلیل بازبینی")})
+        }},
+        confirmButton={TextButton(enabled=!busy&&(approve||note.trim().length>=3),onClick={
+            decision=null
+            submit(approve,if(approve) "" else note.trim())
+            note=""
+        }){Text(if(approve) "تأیید همین مبلغ" else "ارسال درخواست بازبینی")}},
+        dismissButton={TextButton(onClick={decision=null}){Text("انصراف")}})
 }
