@@ -56,17 +56,17 @@ private val LocalAuthDark = staticCompositionLocalOf { false }
 @Composable
 internal fun CustomerLogin(vm: CustomerViewModel) {
     var page by rememberSaveable { mutableStateOf("sms") }
-    var phone by rememberSaveable { mutableStateOf(vm.mobile.takeIf { vm.otpSent } ?: vm.rememberedMobile) }
+    var phone by rememberSaveable { mutableStateOf(vm.mobile.takeIf { vm.otpSent }.orEmpty()) }
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var revealPassword by remember { mutableStateOf(false) }
-    var rememberPhone by rememberSaveable { mutableStateOf(vm.rememberedMobile.isNotBlank()) }
     var code by remember { mutableStateOf("") }
     var pendingSms by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf("") }
     var help by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var sendingGoogle by remember { mutableStateOf(false) }
+    var showGoogleFallback by rememberSaveable { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val context = LocalContext.current
     val languagePrefs = remember { context.getSharedPreferences("customer_language", 0) }
@@ -93,7 +93,7 @@ internal fun CustomerLogin(vm: CustomerViewModel) {
             return
         }
         listening = true
-        listen { vm.sendOtp(phone, rememberPhone); listening = false }
+        listen { vm.sendOtp(phone); listening = false }
     }
     BackHandler(!vm.hasSavedSession && (codeStep || page != "sms")) {
         if (!busy) {
@@ -200,12 +200,6 @@ internal fun CustomerLogin(vm: CustomerViewModel) {
                                     phone = normalizedDigits(it).filter { c -> c in '0'..'9' }.take(11)
                                     localError = ""; vm.dismissError()
                                 }, Icons.Outlined.PhoneAndroid, !busy, KeyboardType.Phone)
-                                Row(Modifier.fillMaxWidth().toggleableAuth(!busy, rememberPhone) {
-                                    rememberPhone = it; if (!it) vm.rememberMobile(false)
-                                }, verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(rememberPhone, null, enabled = !busy)
-                                    AuthText("شماره‌ام را به خاطر بسپار", modifier = Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall)
-                                }
                                 AuthError(localError.ifBlank { vm.error }, vm.lastFailureCode)
                                 GoldButton("ورود با پیامک", !busy && remaining == 0L, ::send)
                                 if (remaining > 0) AuthText("ارسال دوباره تا " + persianDigits(remaining.toString()) + " ثانیه دیگر", color = Gold)
@@ -224,7 +218,7 @@ internal fun CustomerLogin(vm: CustomerViewModel) {
                             OutlinedButton(enabled = !busy, onClick = {
                                 password = ""; sendingGoogle = true; localError = ""
                                 scope.launch {
-                                    try { vm.signInWithGoogle(context) }
+                                    try { showGoogleFallback = !vm.signInWithGoogle(context) }
                                     finally { sendingGoogle = false }
                                 }
                             }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -254,6 +248,19 @@ internal fun CustomerLogin(vm: CustomerViewModel) {
                 }
             }
         }
+        if (showGoogleFallback) AlertDialog(
+            onDismissRequest = { showGoogleFallback = false },
+            title = { AuthText("ورود با گوگل انجام نشد") },
+            text = { AuthText("فعلاً می‌توانید با کد پیامک وارد حساب شوید.") },
+            confirmButton = {
+                TextButton(onClick = { showGoogleFallback = false; changePage("sms") }) {
+                    AuthText("ادامه با پیامک")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGoogleFallback = false }) { AuthText("بستن") }
+            },
+        )
         if (help) AlertDialog(onDismissRequest = { help = false }, title = { AuthText("راهنمای ورود") },
             text = { AuthText("شماره همراه خود را وارد کنید و کد پیامک را تأیید کنید. کد این نسخه چهاررقمی است. اگر اجازه دهید، کد پیامک در فرم قرار می‌گیرد. پس از ورود، نشست حساب روی گوشی ذخیره می‌شود.") },
             confirmButton = { TextButton(onClick = { help = false }) { AuthText("متوجه شدم") } })
@@ -261,10 +268,6 @@ internal fun CustomerLogin(vm: CustomerViewModel) {
 }
 
 }
-
-private fun Modifier.toggleableAuth(enabled: Boolean, value: Boolean, onChange: (Boolean) -> Unit): Modifier =
-    this.semantics { role = Role.Checkbox; toggleableState = if (value) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off }
-        .clickable(enabled = enabled) { onChange(!value) }
 
 @Composable
 private fun AuthPanel(content: @Composable ColumnScope.() -> Unit) {

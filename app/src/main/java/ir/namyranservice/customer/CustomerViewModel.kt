@@ -338,8 +338,8 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    suspend fun signInWithGoogle(context: android.content.Context) {
-        if (loggedIn || hasSavedSession || busy) return
+    suspend fun signInWithGoogle(context: android.content.Context): Boolean {
+        if (loggedIn || hasSavedSession || busy) return true
         dismissError()
         try {
             val challenge = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { api.google("challenge") }
@@ -360,7 +360,7 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
             }
             if (!result.getBoolean("linked")) {
                 message = "حساب گوگل تأیید شد. برای اتصال به پرونده‌ها، شماره همراه را با پیامک تأیید کنید."
-                return
+                return true
             }
             val session = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 api.post("otp/session", JSONObject().put("purpose", "customer_service"))
@@ -378,14 +378,13 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
             lastSessionCheck = android.os.SystemClock.elapsedRealtime()
             refreshCatalog()
             main.post { refreshHomeRequests() }
+            return true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: androidx.credentials.exceptions.GetCredentialCancellationException) {
-            message = "انتخاب حساب گوگل لغو شد."
-        } catch (e: Exception) {
-            lastFailureCode = if (e is CoreFailure) e.code else "google_unavailable"
-            error = if (e is CoreFailure) e.message.orEmpty() else
-                "ورود گوگل کامل نشد. می‌توانید با پیامک وارد شوید."
+            return true
+        } catch (_: Exception) {
+            return false
         }
     }
 
