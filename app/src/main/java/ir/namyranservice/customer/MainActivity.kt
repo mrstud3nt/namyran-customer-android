@@ -684,9 +684,9 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
                             Text("ثبت برای شخص دیگر فعلاً در دسترس نیست.", color = MaterialTheme.colorScheme.error)
                         }
                         Field("نام و نام خانوادگی دریافت‌کننده", vm.serviceRecipientName,
-                            vm::setServiceRecipientName, !vm.busy && vm.serviceRecipientEnabled())
+                            vm::editServiceRecipientName, !vm.busy && vm.serviceRecipientEnabled())
                         Field("شماره همراه دریافت‌کننده", vm.serviceRecipientMobile,
-                            vm::setServiceRecipientMobile, !vm.busy && vm.serviceRecipientEnabled(), type = KeyboardType.Phone)
+                            vm::editServiceRecipientMobile, !vm.busy && vm.serviceRecipientEnabled(), type = KeyboardType.Phone)
                         Text("با اجازهٔ دریافت‌کننده، شمارهٔ او را فقط برای هماهنگی مراجعه وارد کنید. حساب و رسید برای شما می‌ماند و اطلاعات تماس و نشانی او در پیش‌نویس ذخیره نمی‌شود.",
                             style = MaterialTheme.typography.bodySmall)
                     }

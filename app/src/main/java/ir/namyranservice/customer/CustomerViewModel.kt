@@ -188,10 +188,10 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
         saveDraft()
         dismissError()
     }
-    fun setServiceRecipientName(value: String) {
+    fun editServiceRecipientName(value: String) {
         if (requestForOther && !busy) serviceRecipientName = value.take(ServiceRecipientPolicy.NAME_MAX)
     }
-    fun setServiceRecipientMobile(value: String) {
+    fun editServiceRecipientMobile(value: String) {
         if (requestForOther && !busy) serviceRecipientMobile = ServiceRecipientPolicy.displayMobile(value)
     }
     private fun resetServiceRecipient() {
