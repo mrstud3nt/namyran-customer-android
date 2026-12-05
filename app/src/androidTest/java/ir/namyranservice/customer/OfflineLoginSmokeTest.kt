@@ -6,6 +6,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,13 +19,16 @@ class OfflineLoginSmokeTest {
     @Test fun googleFailureLeavesSmsLoginUsable() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val shell = instrumentation.uiAutomation
-        fun getGlobalSetting(name: String): String =
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(
-                shell.executeShellCommand("settings get global $name")
-            ).bufferedReader().use { it.readText().trim() }
+        fun readShell(command: String): String =
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(shell.executeShellCommand(command))
+                .bufferedReader().use { it.readText().trim() }
 
-        assertEquals("Airplane mode required", "1", getGlobalSetting("airplane_mode_on"))
-        assertEquals("Wi-Fi must be disabled", "0", getGlobalSetting("wifi_on"))
+        assertEquals("Airplane mode required", "1", readShell("settings get global airplane_mode_on"))
+        assertEquals("Mobile data must be disabled", "0", readShell("settings get global mobile_data"))
+        val wifiMode = readShell("settings get global wifi_on")
+        assertTrue("Wi-Fi must be disabled, global mode was $wifiMode", wifiMode == "0" || wifiMode == "3")
+        assertEquals("Wi-Fi radio must be disabled", "Wifi is disabled",
+            readShell("cmd wifi status").lineSequence().first())
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             ui.onNodeWithText("شماره‌ام را به خاطر بسپار").assertDoesNotExist()

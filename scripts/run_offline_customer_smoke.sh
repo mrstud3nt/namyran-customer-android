@@ -1,11 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-adb shell cmd connectivity airplane-mode enable
-adb shell svc wifi disable
-adb shell svc data disable
-test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
-test "$(adb shell settings get global wifi_on | tr -d '\r')" = 0
+read_setting() {
+  adb shell settings get global "$1" | tr -d '\r'
+}
+
+ensure_offline() {
+  local stable=0 wifi_mode wifi_state
+  for attempt in {1..25}; do
+    wifi_mode=$(read_setting wifi_on)
+    wifi_state=$(adb shell cmd wifi status | tr -d '\r' | sed -n '1p')
+    # AOSP WIFI_ON=2 means Wi-Fi enabled in airplane mode, not offline.
+    if [[ "$(read_setting airplane_mode_on)" == 1 && "$(read_setting mobile_data)" == 0 \
+       && ( "$wifi_mode" == 0 || "$wifi_mode" == 3 ) && "$wifi_state" == "Wifi is disabled" ]]; then
+      stable=$((stable + 1))
+      if [[ "$stable" == 3 ]]; then return 0; fi
+    else
+      stable=0
+      if [[ "$(read_setting airplane_mode_on)" != 1 ]]; then adb shell cmd connectivity airplane-mode enable; fi
+      adb shell svc data disable
+      adb shell cmd wifi set-wifi-enabled disabled
+    fi
+    sleep 1
+  done
+  printf 'Emulator isolation did not settle: airplane=%s wifi_on=%s mobile_data=%s wifi_status=%s\n' \
+    "$(read_setting airplane_mode_on)" "$(read_setting wifi_on)" "$(read_setting mobile_data)" "$wifi_state" >&2
+  return 1
+}
 
 reports=app/build/outputs/androidTest-results/connected
 run_class() {
@@ -14,6 +35,7 @@ run_class() {
   mkdir -p "$output"
   rm -rf "$reports"
   local gradle_status=0
+  ensure_offline || return 1
   gradle --no-daemon --stacktrace -PnamyranEnvironment=production \
     "-Pandroid.testInstrumentationRunnerArguments.class=ir.namyranservice.customer.$name" \
     :app:connectedDebugAndroidTest || gradle_status=$?
@@ -46,7 +68,8 @@ for suite, wanted in expected.items():
                 continue
             problem = next((child for child in testcase if child.tag in {"failure", "error", "skipped"}), None)
             if problem is not None:
-                print(f"{problem.tag.upper()}: {suite}.{testcase.get('name')}: {problem.get('message', '')[:400]}")
+                detail = (problem.get("message") or (problem.text or "").strip().partition("\n")[0]).strip()
+                print(f"{problem.tag.upper()}: {suite}.{testcase.get('name')}: {detail[:400]}")
                 failed = True
                 continue
             seen.add(testcase.get("name"))
