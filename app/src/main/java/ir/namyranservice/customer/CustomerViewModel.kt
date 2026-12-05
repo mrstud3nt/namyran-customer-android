@@ -556,7 +556,7 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
 
     fun loadAddresses() { if(!loggedIn)return;launchTask {val r=api.post("customer-addresses",auth().put("action","list"));return@launchTask {addresses=r.array("rows").objects();addressesLoaded=true}} }
     fun saveRequestAddress(label: String) {
-        if (requestForOther) {
+        if (!CustomerRecipientContract.canSaveAddress(requestForOther)) {
             error = "نشانی درخواست شخص دیگر در حساب شما ذخیره نمی‌شود."
             return
         }
@@ -747,15 +747,11 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
     }
     fun saveDraft() {
         val isPrivateRecipientLocation = requestForOther || pending?.has("service_recipient") == true
-        store.write("draft", JSONObject()
+        val draft = JSONObject()
             .put("images", JSONArray(images)).put("owner_mobile", mobile).put("item", item).put("items", JSONArray(items))
             .put("name", name).put("model", model).put("description", description).put("date", date).put("slot", slot)
-            .put("city", if (isPrivateRecipientLocation) "" else city)
-            .put("area", if (isPrivateRecipientLocation) "" else area)
-            .put("address", if (isPrivateRecipientLocation) "" else address)
-            .put("latitude", if (isPrivateRecipientLocation) "" else latitude)
-            .put("longitude", if (isPrivateRecipientLocation) "" else longitude)
-            .put("accuracy", if (isPrivateRecipientLocation) "" else accuracy))
+        store.write("draft", CustomerRecipientContract.draftLocation(
+            draft, isPrivateRecipientLocation, city, area, address, latitude, longitude, accuracy))
     }
     fun submit() {
         if(!loggedIn||!terms||busy||pending!=null){error="ورود به حساب و پذیرش شرایط لازم است.";return}
@@ -771,14 +767,11 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
             .put("terms_accepted","1").put("request_origin",if (BuildConfig.ENVIRONMENT == "stage") "android_stage" else "android_customer").put("submission_token",UUID.randomUUID().toString()).put("owner_mobile",mobile)
         payload.put("vip_required",if(allItems.any{it.optString("installation_package")=="vip"})"1" else "0")
         payload.put("tv_services",primary.optJSONArray("tv_services")?.toString()?:"[]")
-        if (requestForOther) {
-            val recipient = ServiceRecipientPolicy.contact(serviceRecipientName, serviceRecipientMobile)
-            if (recipient == null || !serviceRecipientEnabled()) {
-                error = "اطلاعات دریافت‌کننده را دوباره بررسی کنید."
-                step = 1
-                return
-            }
-            payload.put("service_recipient", JSONObject(recipient.requestFields()))
+        if (!CustomerRecipientContract.attach(payload, requestForOther, serviceRecipientEnabled(),
+                serviceRecipientName, serviceRecipientMobile)) {
+            error = "اطلاعات دریافت‌کننده را دوباره بررسی کنید."
+            step = 1
+            return
         }
         payload.put("local_images",JSONArray(images))
         // Only the encrypted, owner-bound pending submission may retain recipient contact;

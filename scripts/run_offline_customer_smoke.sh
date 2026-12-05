@@ -49,6 +49,7 @@ result=0
 run_class OfflineLoginSmokeTest || result=1
 run_class AttachmentStoreTest || result=1
 run_class OfflineTrackingSmokeTest || result=1
+run_class OfflineRecipientSmokeTest || result=1
 
 python3 - <<'PY'
 from pathlib import Path
@@ -57,6 +58,7 @@ import xml.etree.ElementTree as ET
 expected = {
     "OfflineLoginSmokeTest": {"googleFailureLeavesSmsLoginUsable"},
     "OfflineTrackingSmokeTest": {"trackingShowsVerifiedStatusesAndHandlesCancellation"},
+    "OfflineRecipientSmokeTest": {"selfAndOtherFormReviewAndIntakeStaySeparate"},
     "AttachmentStoreTest": {"encryptedCopySurvivesOriginalRemovalAndRejectsTampering",
                             "rejectsOversizeAndDisguisedFiles"},
 }

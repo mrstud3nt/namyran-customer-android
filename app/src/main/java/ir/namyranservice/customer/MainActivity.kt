@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -671,27 +672,9 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
         }
         1->{
             Panel("اطلاعات مشتری","شماره همراه تأییدشده · ${vm.mobile}")
-            if (vm.serviceRecipientEnabled() || vm.requestForOther) {
-                FormCard("دریافت‌کنندهٔ خدمت", Icons.Outlined.PersonOutline) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !vm.requestForOther, onClick = { vm.chooseServiceRecipient(false) },
-                            label = { Text("برای خودم") }, enabled = !vm.busy)
-                        FilterChip(selected = vm.requestForOther, onClick = { vm.chooseServiceRecipient(true) },
-                            label = { Text("برای شخص دیگر") }, enabled = !vm.busy && vm.serviceRecipientEnabled())
-                    }
-                    if (vm.requestForOther) {
-                        if (!vm.serviceRecipientEnabled()) {
-                            Text("ثبت برای شخص دیگر فعلاً در دسترس نیست.", color = MaterialTheme.colorScheme.error)
-                        }
-                        Field("نام و نام خانوادگی دریافت‌کننده", vm.serviceRecipientName,
-                            vm::editServiceRecipientName, !vm.busy && vm.serviceRecipientEnabled())
-                        Field("شماره همراه دریافت‌کننده", vm.serviceRecipientMobile,
-                            vm::editServiceRecipientMobile, !vm.busy && vm.serviceRecipientEnabled(), type = KeyboardType.Phone)
-                        Text("با اجازهٔ دریافت‌کننده، شمارهٔ او را فقط برای هماهنگی مراجعه وارد کنید. حساب و رسید برای شما می‌ماند و اطلاعات تماس و نشانی او در پیش‌نویس ذخیره نمی‌شود.",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
+            ServiceRecipientForm(vm.serviceRecipientEnabled(), vm.requestForOther, vm.busy,
+                vm.serviceRecipientName, vm.serviceRecipientMobile, vm::chooseServiceRecipient,
+                vm::editServiceRecipientName, vm::editServiceRecipientMobile)
             FormCard("محل خدمت",Icons.Outlined.Place) {
             val cities=config.optJSONObject("customerMobile")?.array("cities")?.objects().orEmpty()
             if(cities.isEmpty())Panel("شهر فعالی دریافت نشد","محدوده خدمات باید توسط مدیریت Core فعال شود.")
@@ -701,18 +684,8 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
             val areas=groups.flatMap{g->g.array("areas").objects().map{a->a.optString("title") to (g.optString("title")+" · "+a.optString("title"))}}
             if(areas.isNotEmpty())ExpressivePicker("محله / محدوده",areas,vm.area,!vm.busy){vm.area=it;vm.saveDraft()}
             Field("نشانی دقیق، پلاک و واحد",vm.address,{vm.address=it;vm.saveDraft()},!vm.busy,lines=3)
-            if(vm.latitude.isNotBlank() && !vm.requestForOther) {
-                var addressLabel by rememberSaveable { mutableStateOf("home") }
-                Text("عنوان نشانی برای ذخیره در حساب",style=MaterialTheme.typography.labelLarge)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    listOf("home" to "خانه","work" to "محل کار","other" to "دیگر").forEach { (key,title) ->
-                        FilterChip(selected=addressLabel==key,onClick={ addressLabel=key },label={ Text(title) },enabled=!vm.busy)
-                    }
-                }
-                OutlinedButton(onClick={vm.saveRequestAddress(addressLabel)},enabled=!vm.busy&&vm.address.trim().length>=8,modifier=Modifier.fillMaxWidth()){
-                    Text("ذخیره نشانی در حساب من")
-                }
-            }
+            ServiceAccountAddressSave(vm.requestForOther, vm.latitude.isNotBlank(),
+                vm.address.trim().length >= 8, vm.busy, vm::saveRequestAddress)
             OutlinedButton(onClick=vm::loadAddresses,enabled=!vm.busy,modifier=Modifier.fillMaxWidth()){Text("انتخاب از نشانی‌های من")}
             vm.addresses.forEach{row->val a=try{JSONObject(row.optString("data_json"))}catch(_:Exception){JSONObject()};OutlinedButton(onClick={vm.address=a.optString("address");vm.latitude=a.optString("latitude");vm.longitude=a.optString("longitude");vm.accuracy="";vm.saveDraft()},modifier=Modifier.fillMaxWidth()){Text(a.optString("address"))}}
             }
@@ -779,12 +752,8 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
             val place=listOf(city,vm.area,vm.address).filter(String::isNotBlank).joinToString("، ")
             val location=if(vm.latitude.isNotBlank() && vm.longitude.isNotBlank())
                 "موقعیت محل خدمت تأیید شده است." else "برای این نشانی، نقطه‌ای ثبت نشده است."
-            val contact = if (vm.requestForOther) listOf(vm.serviceRecipientName, vm.serviceRecipientMobile)
-                else listOf(vm.name, vm.mobile)
-            ReviewSection("دریافت‌کننده و شمارهٔ هماهنگی",contact
-                .filter(String::isNotBlank).joinToString("\n"),!vm.busy){vm.step=1}
-            if (vm.requestForOther) ReviewSection("صاحب حساب و رسید",listOf(vm.name,vm.mobile)
-                .filter(String::isNotBlank).joinToString("\n"),!vm.busy){vm.step=1}
+            ServiceRecipientReview(vm.requestForOther, vm.name, vm.mobile,
+                vm.serviceRecipientName, vm.serviceRecipientMobile, !vm.busy){vm.step=1}
             ReviewSection("نشانی و موقعیت محل خدمت",listOf(place,location).filter(String::isNotBlank)
                 .joinToString("\n"),!vm.busy){vm.step=1}
             if(vm.description.isNotBlank())ReviewSection("توضیحات تکمیلی",vm.description,!vm.busy){vm.step=1}
@@ -807,8 +776,66 @@ private fun requestState(row: JSONObject): Int = when(row.optString("status")){
     else OutlinedButton(onClick={if(vm.step>0){vm.step--;vm.saveDraft()} else vm.leaveRequest()},enabled=!vm.busy,modifier=Modifier.fillMaxWidth()){Text("بازگشت")}
 }
 
-@Composable private fun ReviewSection(title: String, body: String, enabled: Boolean, edit: () -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp)) {
+@Composable
+internal fun ServiceRecipientForm(
+    enabled: Boolean, forOther: Boolean, busy: Boolean, name: String, mobile: String,
+    onMode: (Boolean) -> Unit, onName: (String) -> Unit, onMobile: (String) -> Unit,
+) {
+    if (!enabled && !forOther) return
+    FormCard("دریافت‌کنندهٔ خدمت", Icons.Outlined.PersonOutline) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !forOther, onClick = { onMode(false) },
+                label = { Text("برای خودم") }, enabled = !busy, modifier = Modifier.testTag("recipient-mode-self"))
+            FilterChip(selected = forOther, onClick = { onMode(true) },
+                label = { Text("برای شخص دیگر") }, enabled = !busy && enabled,
+                modifier = Modifier.testTag("recipient-mode-other"))
+        }
+        if (forOther) {
+            if (!enabled) {
+                Text("ثبت برای شخص دیگر فعلاً در دسترس نیست.", color = MaterialTheme.colorScheme.error)
+            }
+            Field("نام و نام خانوادگی دریافت‌کننده", name, onName, !busy && enabled,
+                modifier = Modifier.testTag("recipient-name"))
+            Field("شماره همراه دریافت‌کننده", mobile, onMobile, !busy && enabled, type = KeyboardType.Phone,
+                modifier = Modifier.testTag("recipient-mobile"))
+            Text("با اجازهٔ دریافت‌کننده، شمارهٔ او را فقط برای هماهنگی مراجعه وارد کنید. حساب و رسید برای شما می‌ماند و اطلاعات تماس و نشانی او در پیش‌نویس ذخیره نمی‌شود.",
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+internal fun ServiceAccountAddressSave(
+    forOther: Boolean, locationConfirmed: Boolean, validAddress: Boolean, busy: Boolean, onSave: (String) -> Unit,
+) {
+    if (!locationConfirmed || !CustomerRecipientContract.canSaveAddress(forOther)) return
+    var addressLabel by rememberSaveable { mutableStateOf("home") }
+    Text("عنوان نشانی برای ذخیره در حساب",style=MaterialTheme.typography.labelLarge)
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        listOf("home" to "خانه","work" to "محل کار","other" to "دیگر").forEach { (key,title) ->
+            FilterChip(selected=addressLabel==key,onClick={ addressLabel=key },label={ Text(title) },enabled=!busy)
+        }
+    }
+    OutlinedButton(onClick={onSave(addressLabel)},enabled=!busy&&validAddress,
+        modifier=Modifier.fillMaxWidth().testTag("recipient-account-save-address")){
+        Text("ذخیره نشانی در حساب من")
+    }
+}
+
+@Composable
+internal fun ServiceRecipientReview(
+    forOther: Boolean, ownerName: String, ownerMobile: String, name: String, mobile: String,
+    enabled: Boolean, edit: () -> Unit,
+) {
+    val contact = if (forOther) listOf(name, mobile) else listOf(ownerName, ownerMobile)
+    ReviewSection("دریافت‌کننده و شمارهٔ هماهنگی", contact.filter(String::isNotBlank).joinToString("\n"),
+        enabled, Modifier.testTag("recipient-review-contact"), edit)
+    if (forOther) ReviewSection("صاحب حساب و رسید", listOf(ownerName, ownerMobile)
+        .filter(String::isNotBlank).joinToString("\n"), enabled, Modifier.testTag("recipient-review-owner"), edit)
+}
+
+@Composable private fun ReviewSection(title: String, body: String, enabled: Boolean, modifier: Modifier = Modifier, edit: () -> Unit) {
+    OutlinedCard(modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Icon(when(title){"زمان پیشنهادی"->Icons.Outlined.Event;"اطلاعات مشتری و نشانی"->Icons.Outlined.PersonOutline;else->Icons.Outlined.Build},null,tint=MaterialTheme.colorScheme.primary)
@@ -937,7 +964,7 @@ private fun proposedTime(date: String, slot: String): String {
 @Composable private fun SectionTitle(title:String,count:String=""){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Text(title,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);if(count.isNotBlank())Text(count,color=MaterialTheme.colorScheme.primary)}}
 @Composable private fun Panel(title:String,body:String){Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text(title,fontWeight=FontWeight.Bold);if(body.isNotBlank())Text(body,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)}}}
 @Composable private fun Action(title:String,enabled:Boolean=true,onClick:()->Unit){Button(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp),shape=RoundedCornerShape(18.dp)){Text(title,fontWeight=FontWeight.Bold)}}
-@Composable private fun Field(label:String,value:String,onChange:(String)->Unit,enabled:Boolean=true,type:KeyboardType=KeyboardType.Text,lines:Int=1){OutlinedTextField(value,onChange,label={Text(label)},enabled=enabled,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),keyboardOptions=KeyboardOptions(keyboardType=type),singleLine=lines==1,minLines=lines)}
+@Composable private fun Field(label:String,value:String,onChange:(String)->Unit,enabled:Boolean=true,type:KeyboardType=KeyboardType.Text,lines:Int=1,modifier:Modifier=Modifier){OutlinedTextField(value,onChange,label={Text(label)},enabled=enabled,modifier=modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),keyboardOptions=KeyboardOptions(keyboardType=type),singleLine=lines==1,minLines=lines)}
 @Composable private fun Picker(label:String,options:List<Pair<String,String>>,value:String,enabled:Boolean=true,onChoose:(String)->Unit){
     var open by remember{mutableStateOf(false)};var search by remember{mutableStateOf("")}
     OutlinedButton(onClick={search="";open=true},enabled=enabled&&options.isNotEmpty(),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().heightIn(min=58.dp)){
