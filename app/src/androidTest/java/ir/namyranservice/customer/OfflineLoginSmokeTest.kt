@@ -24,7 +24,9 @@ class OfflineLoginSmokeTest {
                 .bufferedReader().use { it.readText().trim() }
 
         assertEquals("Airplane mode required", "1", readShell("settings get global airplane_mode_on"))
-        assertEquals("Mobile data must be disabled", "0", readShell("settings get global mobile_data"))
+        val activeRoutes = readShell("dumpsys connectivity").lineSequence().map { it.trim() }
+            .filter { it.startsWith("Active default network: ") }.toList()
+        assertEquals("No default network may be available", listOf("Active default network: none"), activeRoutes)
         val wifiMode = readShell("settings get global wifi_on")
         assertTrue("Wi-Fi must be disabled, global mode was $wifiMode", wifiMode == "0" || wifiMode == "3")
         assertEquals("Wi-Fi radio must be disabled", "Wifi is disabled",
