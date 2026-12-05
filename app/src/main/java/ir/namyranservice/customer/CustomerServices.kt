@@ -158,12 +158,26 @@ private fun PartnerCard(store: JSONObject) {
                     Text(persianDigits(rating.toString()))
                 }
             }
-            store.optString("city").takeIf { it.isNotBlank() }?.let { Text(it) }
+            listOf(store.optString("province"), store.optString("city"))
+                .filter { it.isNotBlank() }.joinToString("، ").takeIf { it.isNotBlank() }?.let { Text(it) }
             store.optString("address").takeIf { it.isNotBlank() }?.let { Text("نشانی: $it") }
             if (code.isNotBlank()) {
                 Text("کد فروشگاه · $code")
                 TextButton(onClick = { clipboard.setText(AnnotatedString(code)); copied = true }) {
                     Text(if (copied) "کد کپی شد" else "کپی کد فروشگاه")
+                }
+            }
+            val phone = PartnerContactPolicy.phone(store.optString("phone"))
+            val coordinates = PartnerContactPolicy.coordinates(store.optDouble("latitude"), store.optDouble("longitude"))
+            if (phone != null || coordinates != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (phone != null) TextButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }
+                    }) { Text("تماس") }
+                    if (coordinates != null) TextButton(onClick = {
+                        val (lat, lon) = coordinates
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) }
+                    }) { Text("موقعیت فروشگاه") }
                 }
             }
             if (uri.isHierarchical && uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) {
