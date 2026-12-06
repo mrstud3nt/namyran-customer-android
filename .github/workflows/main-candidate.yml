@@ -1,7 +1,7 @@
 name: Customer Main Site Candidate
 on:
   push:
-    branches: [feature/customer-appearance-errors-20261130]
+    branches: [feature/customer-appearance-errors-20261130, candidate/customer-city-routing]
   workflow_dispatch:
 permissions:
   contents: read
@@ -59,7 +59,7 @@ jobs:
           cp apk-identity.txt apk-signature.txt delivery/
           git rev-parse HEAD > delivery/COMMIT.txt
           sha256sum delivery/*.apk > delivery/SHA256SUMS.txt
-      - name: Upload installable main candidate
+      - name: Archive debug candidate for internal verification
         uses: actions/upload-artifact@v4
         with:
           name: Namyran-Customer-Main-Candidate
