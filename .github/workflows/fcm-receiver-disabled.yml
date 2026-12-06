@@ -1,0 +1,38 @@
+name: Disabled Firebase receiver checks
+on:
+  push:
+    branches: [feature/fcm-receiver-disabled]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+      - run: gradle --no-daemon -PnamyranEnvironment=production :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Confirm receiver remains disabled
+        run: |
+          set -euo pipefail
+          MANIFEST=app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+          python3 - "$MANIFEST" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          android = '{http://schemas.android.com/apk/res/android}'
+          app = root.find('application')
+          services = [s for s in app.findall('service') if s.get(android+'name') == 'ir.namyranservice.customer.notifications.SafeFirebaseMessagingService']
+          assert len(services) == 1
+          assert services[0].get(android+'enabled') == 'false' and services[0].get(android+'exported') == 'false'
+          metadata = [m for m in app.findall('meta-data') if m.get(android+'name') == 'firebase_messaging_auto_init_enabled']
+          assert len(metadata) == 1 and metadata[0].get(android+'value') == 'false'
+          print('PASS: receiver and FCM auto-init are disabled')
+          PY
