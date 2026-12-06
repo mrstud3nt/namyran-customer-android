@@ -15,8 +15,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "0.5.4-" + targetEnvironment
+        versionCode = 26
+        versionName = "0.5.5-" + targetEnvironment
         buildConfigField("String", "API_BASE_URL", "\"https://$targetHost/wp-json/\"")
         buildConfigField("String", "API_HOST", "\"$targetHost\"")
         buildConfigField("String", "ENVIRONMENT", "\"$targetEnvironment\"")
