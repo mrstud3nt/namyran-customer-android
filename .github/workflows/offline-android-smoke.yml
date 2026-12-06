@@ -1,7 +1,7 @@
 name: Offline customer Android smoke
 on:
   push:
-    branches: [test/versioned-cost-review]
+    branches: [test/versioned-cost-review, fix/customer-service-city-routing]
     paths:
       - '.github/workflows/offline-android-smoke.yml'
       - 'scripts/run_offline_customer_smoke.sh'

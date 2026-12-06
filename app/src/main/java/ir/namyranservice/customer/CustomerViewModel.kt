@@ -15,6 +15,8 @@ import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.Executors
 
+internal fun JSONObject.putConfirmedServiceCity(cityId: String): JSONObject = put("service_city", cityId)
+
 class CustomerViewModel(application: Application) : AndroidViewModel(application) {
     private val api = CoreApi()
     private val catalogApi = CoreApi()
@@ -795,6 +797,7 @@ class CustomerViewModel(application: Application) : AndroidViewModel(application
         val cityTitle=cities.find{it.optString("id")==city}?.optString("title")?:kotlin.run {error="شهر را دوباره انتخاب کنید.";return}
         val allItems=items+currentItem();val primary=allItems.first()
         val payload=JSONObject(primary.toString()).put("order_items",JSONArray(allItems).toString()).put("customer_name",name.trim()).put("problem_description",description)
+            .putConfirmedServiceCity(city)
             .put("address",listOf(cityTitle,area,address.trim()).filter{it.isNotBlank()}.joinToString("، "))
             .put("visit_date",date).put("visit_time",slot).put("latitude",latitude).put("longitude",longitude).put("location_accuracy",accuracy)
             .put("terms_accepted","1").put("request_origin",if (BuildConfig.ENVIRONMENT == "stage") "android_stage" else "android_customer").put("submission_token",UUID.randomUUID().toString()).put("owner_mobile",mobile)

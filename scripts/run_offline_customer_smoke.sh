@@ -60,7 +60,7 @@ expected = {
     "OfflineCostReviewSmokeTest": {"requiresExplicitConfirmationAndBuildsOnlyBoundDecision"},
     "OfflineLoginSmokeTest": {"googleFailureLeavesSmsLoginUsable"},
     "OfflineTrackingSmokeTest": {"trackingShowsVerifiedStatusesAndHandlesCancellation"},
-    "OfflineRecipientSmokeTest": {"selfAndOtherFormReviewAndIntakeStaySeparate"},
+    "OfflineRecipientSmokeTest": {"selfAndOtherFormReviewAndIntakeStaySeparate", "confirmedServiceCityIsSeparateFromAddressInJsonAndMultipart"},
     "AttachmentStoreTest": {"encryptedCopySurvivesOriginalRemovalAndRejectsTampering",
                             "rejectsOversizeAndDisguisedFiles"},
 }

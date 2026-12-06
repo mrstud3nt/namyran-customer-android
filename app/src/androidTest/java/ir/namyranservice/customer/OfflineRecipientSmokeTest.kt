@@ -137,6 +137,16 @@ class OfflineRecipientSmokeTest {
     private fun ownerPayload(name: String, mobile: String) =
         JSONObject().put("customer_name", name).put("mobile", mobile).put("address", "synthetic-address")
 
+    @Test fun confirmedServiceCityIsSeparateFromAddressInJsonAndMultipart() {
+        val payload = JSONObject().put("address", "synthetic-address")
+            .putConfirmedServiceCity("shiraz")
+        val decoded = JSONObject(payload.toString())
+        assertEquals("shiraz", decoded.getString("service_city"))
+        assertEquals("synthetic-address", decoded.getString("address"))
+        val wire = multipart(payload)
+        assertTrue(wire.contains("name=\"service_city\"\r\n\r\nshiraz\r\n"))
+    }
+
     private fun multipart(payload: JSONObject): String {
         val fields = payload.keys().asSequence().map { key -> key to payload.get(key).toString() }.toList()
         val syntheticBytes = byteArrayOf(1, 2, 3)
